@@ -1,24 +1,20 @@
-name: Build
-
+name: Build and test
 on:
   push:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
-
 jobs:
   build:
-    name: Build (${{ matrix.os }})
+    name: Build and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022]
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -27,7 +23,6 @@ jobs:
             libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
             libxcb-cursor0 libxcb-icccm4-dev libxcb-keysyms1-dev \
             libxcb-shape0-dev libxcb-xfixes0-dev
-
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
@@ -35,10 +30,11 @@ jobs:
           host: ${{ runner.os == 'Windows' && 'windows' || 'linux' }}
           target: desktop
           arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || 'gcc_64' }}
+          modules: qtmultimedia
           cache: true
-
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
       - name: Build
         run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build --build-config Release --output-on-failure
