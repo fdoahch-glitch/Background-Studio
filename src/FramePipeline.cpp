@@ -9,6 +9,7 @@ FramePipeline::FramePipeline(QObject *parent) : QObject(parent)
     connect(&m_statsTimer, &QTimer::timeout, this, &FramePipeline::publishStats);
     m_statsTimer.start();
     m_clock.start();
+    m_lastStatsTimeMs = m_clock.elapsed();
 }
 quint64 FramePipeline::frameCount() const { return m_totalFrames.loadAcquire(); }
 double FramePipeline::fpsEstimate() const { return m_fpsEstimate; }
@@ -49,8 +50,9 @@ void FramePipeline::recordFrame(const QVideoFrame &frame)
 void FramePipeline::publishStats()
 {
     const qint64 now = m_clock.elapsed();
-    const qint64 elapsed = qMax<qint64>(1, now);
+    const qint64 elapsed = qMax<qint64>(1, now - m_lastStatsTimeMs);
     const quint64 frames = m_intervalFrames.fetchAndStoreRelaxed(0);
     m_fpsEstimate = static_cast<double>(frames) * 1000.0 / static_cast<double>(elapsed);
+    m_lastStatsTimeMs = now;
     emit statsChanged();
 }
