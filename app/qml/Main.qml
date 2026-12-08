@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
@@ -25,11 +26,23 @@ ApplicationWindow {
         id: mediaDevices
         onVideoInputsChanged: window.refreshCameras()
     }
+    CameraPermission {
+        id: cameraPermission
+        onStatusChanged: {
+            if (status === Qt.PermissionStatus.Granted) {
+                window.cameraStatus = "Permiso concedido · cámara disponible"
+                window.cameraEnabled = true
+            } else if (status === Qt.PermissionStatus.Denied) {
+                window.cameraStatus = "Permiso de cámara denegado"
+                window.cameraError = "Autoriza el acceso a la cámara en la configuración de privacidad del sistema."
+            }
+        }
+    }
     Camera {
         id: camera
         cameraDevice: window.selectedDeviceIndex >= 0 && window.selectedDeviceIndex < mediaDevices.videoInputs.length
                       ? mediaDevices.videoInputs[window.selectedDeviceIndex] : mediaDevices.defaultVideoInput
-        active: window.cameraEnabled && window.selectedDeviceIndex >= 0
+        active: window.cameraEnabled && window.selectedDeviceIndex >= 0 && cameraPermission.status === Qt.PermissionStatus.Granted
         onActiveChanged: {
             if (active) { window.cameraStatus = "Cámara iniciando..."; window.cameraError = "" }
             else if (window.selectedDeviceIndex >= 0 && window.cameraEnabled) window.cameraStatus = "Cámara detenida"
@@ -167,7 +180,7 @@ ApplicationWindow {
                 Rectangle {
                     anchors.centerIn: parent; width: placeholderColumn.implicitWidth + 48; height: placeholderColumn.implicitHeight + 40
                     radius: 12; color: "#d90b0e12"
-                    visible: !camera.active || camera.cameraStatus !== Camera.Active
+                    visible: !camera.active
                     Column {
                         id: placeholderColumn; anchors.centerIn: parent; spacing: 10
                         Text { anchors.horizontalCenter: parent.horizontalCenter; text: mediaDevices.videoInputs.length === 0 ? "◉" : "◌"; color: "#9fc4ff"; font.pixelSize: 34 }
@@ -178,7 +191,7 @@ ApplicationWindow {
                 Rectangle {
                     anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 14; radius: 7
                     color: "#b0101318"; width: liveLabel.implicitWidth + 18; height: 27
-                    visible: camera.active && camera.cameraStatus === Camera.Active
+                    visible: camera.active && framePipeline.frameCount > 0
                     Row {
                         anchors.centerIn: parent; spacing: 6
                         Rectangle { width: 7; height: 7; radius: 4; color: "#ef6262"; anchors.verticalCenter: parent.verticalCenter }
@@ -197,8 +210,11 @@ ApplicationWindow {
                     Button {
                         text: camera.active ? "Detener cámara" : "Iniciar cámara"
                         onClicked: {
+                            if (cameraPermission.status !== Qt.PermissionStatus.Granted) {
+                                cameraPermission.request()
+                                return
+                            }
                             window.cameraEnabled = !window.cameraEnabled
-                            camera.active = window.cameraEnabled && window.selectedDeviceIndex >= 0
                             window.cameraStatus = window.cameraEnabled ? "Cámara iniciando..." : "Cámara detenida"
                         }
                     }
@@ -239,8 +255,17 @@ ApplicationWindow {
             }
         }
     }
+    Connections {
+        target: framePipeline
+        function onStatsChanged() {
+            if (framePipeline.frameCount > 0)
+                window.cameraStatus = "Capturando vídeo"
+        }
+    }
+
     Component.onCompleted: {
         refreshCameras()
         framePipeline.attachVideoSink(videoOutput.videoSink)
+        cameraPermission.request()
     }
 }
