@@ -176,6 +176,7 @@ ApplicationWindow {
                     model: [["⌂", "Inicio"], ["◉", "Cámara"], ["▧", "Fondos"], ["✧", "Efectos"], ["◎", "Inteligencia artificial"], ["▣", "Salida y OBS"]]
                     delegate: Rectangle {
                         required property var modelData
+                        required property int index
                         Layout.fillWidth: true; height: 42; radius: 8; color: index === 1 ? "#26364d" : "transparent"
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: 10; spacing: 11
