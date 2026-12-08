@@ -275,7 +275,7 @@ ApplicationWindow {
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: window.borderColor }
                 Label { text: "Resolución"; color: "#f0f3f8"; font.pixelSize: 13; font.bold: true }
-                ComboBox { id: resolutionSelector; Layout.fillWidth: true; model: window.availableResolutions; enabled: window.availableResolutions.length > 0; onActivated: window.applyCameraFormat() }
+                ComboBox { id: resolutionSelector; Layout.fillWidth: true; model: window.availableResolutions; enabled: window.availableResolutions.length > 0; onActivated: window.refreshFrameRates() }
                 Label { text: "Frecuencia de captura"; color: "#f0f3f8"; font.pixelSize: 13; font.bold: true }
                 ComboBox { id: fpsSelector; Layout.fillWidth: true; model: window.availableFrameRates; enabled: window.availableFrameRates.length > 0; onActivated: window.applyCameraFormat() }
                 Rectangle { Layout.fillWidth: true; height: 1; color: window.borderColor }
