@@ -1,5 +1,6 @@
 #include <QtTest>
 #include "FramePipeline.h"
+#include <QVideoSink>
 class FramePipelineTest final : public QObject {
     Q_OBJECT
 private slots:
@@ -15,6 +16,13 @@ private slots:
         QObject notASink;
         QVERIFY(!pipeline.attachVideoSink(&notASink));
         QVERIFY(!pipeline.connected());
+    }
+    void acceptsVideoSink() {
+        QVideoSink sink;
+        FramePipeline pipeline;
+        QVERIFY(pipeline.attachVideoSink(&sink));
+        QVERIFY(pipeline.connected());
+        QVERIFY(pipeline.attachVideoSink(&sink));
     }
 };
 QTEST_GUILESS_MAIN(FramePipelineTest)
