@@ -1,5 +1,6 @@
 #pragma once
 #include <QAtomicInteger>
+#include <QElapsedTimer>
 #include <QMutex>
 #include <QObject>
 #include <QSize>
@@ -32,7 +33,7 @@ private:
     mutable QMutex m_sizeMutex;
     QSize m_lastFrameSize;
     QTimer m_statsTimer;
-    qint64 m_lastStatsTimeMs = 0;
+    QElapsedTimer m_clock;
     double m_fpsEstimate = 0.0;
     bool m_connected = false;
 };
