@@ -19,7 +19,7 @@ Camera access depends on operating-system permissions, device drivers and the se
 ## Technology
 
 - C++20
-- Qt 6.5+ (Core, Gui, Qml, Quick, Multimedia)
+- Qt 6.6+ (Core, Gui, Qml, Quick, Multimedia)
 - CMake 3.24+
 - Qt Quick / QML
 
