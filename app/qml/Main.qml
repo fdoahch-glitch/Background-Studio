@@ -25,7 +25,7 @@ ApplicationWindow {
 
     MediaDevices {
         id: mediaDevices
-        onVideoInputsChanged: window.refreshCameras()
+        onVideoInputsChanged: Qt.callLater(window.refreshCameras)
     }
     CameraPermission {
         id: cameraPermission
@@ -51,7 +51,7 @@ ApplicationWindow {
         onErrorOccurred: function(error, errorString) {
             if (error !== Camera.NoError) { window.cameraError = errorString; window.cameraStatus = "Error de cámara" }
         }
-        onCameraDeviceChanged: window.refreshFormats()
+        onCameraDeviceChanged: Qt.callLater(window.refreshFormats)
     }
     CaptureSession { camera: camera; videoOutput: videoOutput }
 
