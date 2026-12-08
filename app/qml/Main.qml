@@ -17,6 +17,7 @@ ApplicationWindow {
     property color borderColor: "#2b333f"
     property color mutedText: "#929dac"
     property bool cameraEnabled: true
+    property bool permissionRequestPending: false
     property int selectedDeviceIndex: -1
     property var availableResolutions: []
     property var availableFrameRates: []
@@ -30,6 +31,7 @@ ApplicationWindow {
     CameraPermission {
         id: cameraPermission
         onStatusChanged: {
+            window.permissionRequestPending = false
             if (status === Qt.PermissionStatus.Granted) {
                 window.cameraStatus = "Permiso concedido · cámara disponible"
                 window.cameraEnabled = true
@@ -64,8 +66,10 @@ ApplicationWindow {
             availableFrameRates = []
             return
         }
-        if (cameraPermission.status === Qt.PermissionStatus.Undetermined)
+        if (cameraPermission.status === Qt.PermissionStatus.Undetermined && !permissionRequestPending) {
+            permissionRequestPending = true
             cameraPermission.request()
+        }
         let nextIndex = -1
         for (let i = 0; i < inputs.length; ++i) {
             if (inputs[i].isDefault) { nextIndex = i; break }
@@ -237,7 +241,10 @@ ApplicationWindow {
                         text: camera.active ? "Detener cámara" : "Iniciar cámara"
                         onClicked: {
                             if (cameraPermission.status !== Qt.PermissionStatus.Granted) {
-                                cameraPermission.request()
+                                if (!window.permissionRequestPending) {
+                                    window.permissionRequestPending = true
+                                    cameraPermission.request()
+                                }
                                 return
                             }
                             window.cameraEnabled = !window.cameraEnabled
