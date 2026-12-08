@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build and test (${{ matrix.os }})
@@ -51,3 +55,44 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --build-config Release --output-on-failure
+
+      - name: Runtime smoke test (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set +e
+          QT_QPA_PLATFORM=offscreen timeout --signal=TERM 8s ./build/ai-background-studio > app-smoke.log 2>&1
+          result=$?
+          set -e
+          if [ "$result" -ne 0 ] && [ "$result" -ne 124 ]; then
+            cat app-smoke.log
+            exit "$result"
+          fi
+          if grep -E "failed to load component|module .* is not installed|TypeError|ReferenceError" app-smoke.log; then
+            cat app-smoke.log
+            exit 1
+          fi
+
+      - name: Runtime smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $stdout = Join-Path $PWD "app-smoke.out"
+          $stderr = Join-Path $PWD "app-smoke.err"
+          $exe = Join-Path $PWD "build/Release/ai-background-studio.exe"
+          $process = Start-Process -FilePath $exe -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Start-Sleep -Seconds 8
+          if ($process.HasExited) {
+            if ($process.ExitCode -ne 0) {
+              Get-Content $stdout, $stderr
+              exit $process.ExitCode
+            }
+          } else {
+            Stop-Process -Id $process.Id -Force
+          }
+          $logs = (Get-Content $stdout, $stderr -ErrorAction SilentlyContinue) -join "`n"
+          if ($logs -match "failed to load component|module .* is not installed|TypeError|ReferenceError") {
+            Write-Output $logs
+            exit 1
+          }
