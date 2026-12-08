@@ -210,7 +210,7 @@ ApplicationWindow {
                 Rectangle {
                     anchors.centerIn: parent; width: placeholderColumn.implicitWidth + 48; height: placeholderColumn.implicitHeight + 40
                     radius: 12; color: "#d90b0e12"
-                    visible: !camera.active
+                    visible: !camera.active || framePipeline.frameCount === 0
                     Column {
                         id: placeholderColumn; anchors.centerIn: parent; spacing: 10
                         Text { anchors.horizontalCenter: parent.horizontalCenter; text: mediaDevices.videoInputs.length === 0 ? "◉" : "◌"; color: "#9fc4ff"; font.pixelSize: 34 }
