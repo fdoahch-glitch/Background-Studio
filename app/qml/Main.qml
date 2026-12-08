@@ -61,8 +61,11 @@ ApplicationWindow {
             selectedDeviceIndex = -1; cameraEnabled = false
             cameraStatus = "No se detectaron cámaras"; cameraError = ""; deviceSelector.currentIndex = -1
             availableResolutions = []
+            availableFrameRates = []
             return
         }
+        if (cameraPermission.status === Qt.PermissionStatus.Undetermined)
+            cameraPermission.request()
         let nextIndex = -1
         for (let i = 0; i < inputs.length; ++i) {
             if (inputs[i].isDefault) { nextIndex = i; break }
@@ -289,6 +292,5 @@ ApplicationWindow {
     Component.onCompleted: {
         refreshCameras()
         framePipeline.attachVideoSink(videoOutput.videoSink)
-        cameraPermission.request()
     }
 }
