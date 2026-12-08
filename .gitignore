@@ -1,0 +1,13 @@
+/build/
+/cmake-build-*/
+/out/
+/.cache/
+*.user
+*.suo
+*.vcxproj*
+*.sln
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
