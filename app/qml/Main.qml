@@ -104,27 +104,15 @@ ApplicationWindow {
         const parts = availableResolutions[resolutionSelector.currentIndex].split("x")
         const targetWidth = Number(parts[0]), targetHeight = Number(parts[1])
         const formats = mediaDevices.videoInputs[selectedDeviceIndex].videoFormats
-        const standardRates = [15, 24, 25, 30, 50, 60]
         const supported = []
         for (let i = 0; i < formats.length; ++i) {
             const format = formats[i], size = format.resolution
             if (size.width !== targetWidth || size.height !== targetHeight) continue
-            for (let j = 0; j < standardRates.length; ++j) {
-                const rate = standardRates[j]
-                if (rate >= format.minFrameRate - 0.5 && rate <= format.maxFrameRate + 0.5
-                    && supported.indexOf(String(rate)) < 0)
-                    supported.push(String(rate))
-            }
+            const actualRate = String(Math.round(format.maxFrameRate))
+            if (Number(actualRate) > 0 && supported.indexOf(actualRate) < 0)
+                supported.push(actualRate)
         }
-        if (supported.length === 0) {
-            let bestRate = 0
-            for (let i = 0; i < formats.length; ++i) {
-                const format = formats[i], size = format.resolution
-                if (size.width === targetWidth && size.height === targetHeight)
-                    bestRate = Math.max(bestRate, Math.round(format.maxFrameRate))
-            }
-            if (bestRate > 0) supported.push(String(bestRate))
-        }
+        supported.sort((a, b) => Number(a) - Number(b))
         availableFrameRates = supported
         let preferred = supported.indexOf("30")
         if (preferred < 0) preferred = supported.length > 0 ? 0 : -1
@@ -142,9 +130,8 @@ ApplicationWindow {
         for (let i = 0; i < formats.length; ++i) {
             const candidate = formats[i], size = candidate.resolution
             if (size.width !== targetWidth || size.height !== targetHeight) continue
-            const minRate = candidate.minFrameRate, maxRate = candidate.maxFrameRate
-            const supported = targetFps >= minRate && targetFps <= maxRate
-            const score = supported ? 0 : Math.min(Math.abs(targetFps - minRate), Math.abs(targetFps - maxRate)) + 1000
+            const maxRate = candidate.maxFrameRate
+            const score = Math.abs(targetFps - maxRate)
             if (score < bestScore) { bestScore = score; selectedFormat = candidate }
         }
         if (selectedFormat !== null) camera.cameraFormat = selectedFormat
