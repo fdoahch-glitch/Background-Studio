@@ -1,196 +1,246 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtMultimedia
 
 ApplicationWindow {
     id: window
     width: 1440
     height: 900
-    minimumWidth: 980
-    minimumHeight: 640
+    minimumWidth: 1050
+    minimumHeight: 680
     visible: true
     title: "AI Background Studio"
     color: "#101318"
-
     property color panelColor: "#191e26"
     property color borderColor: "#2b333f"
     property color mutedText: "#929dac"
+    property bool cameraEnabled: true
+    property int selectedDeviceIndex: -1
+    property var availableResolutions: []
+    property string cameraStatus: "Buscando cámaras..."
+    property string cameraError: ""
 
-    header: ToolBar {
-        background: Rectangle {
-            color: "#171c23"
-            border.color: window.borderColor
+    MediaDevices {
+        id: mediaDevices
+        onVideoInputsChanged: window.refreshCameras()
+    }
+    Camera {
+        id: camera
+        cameraDevice: window.selectedDeviceIndex >= 0 && window.selectedDeviceIndex < mediaDevices.videoInputs.length
+                      ? mediaDevices.videoInputs[window.selectedDeviceIndex] : mediaDevices.defaultVideoInput
+        active: window.cameraEnabled && window.selectedDeviceIndex >= 0
+        onActiveChanged: {
+            if (active) { window.cameraStatus = "Cámara iniciando..."; window.cameraError = "" }
+            else if (window.selectedDeviceIndex >= 0 && window.cameraEnabled) window.cameraStatus = "Cámara detenida"
         }
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 22
-            anchors.rightMargin: 22
-            spacing: 12
-            Rectangle {
-                width: 30; height: 30; radius: 9; color: "#263b5c"
-                Text { anchors.centerIn: parent; text: "AI"; color: "#dce9ff"; font.bold: true }
-            }
-            Label {
-                text: "BACKGROUND STUDIO"
-                color: "#f2f5fa"; font.pixelSize: 14; font.bold: true; font.letterSpacing: 1.1
-            }
-            Label { text: "0.1.0 · PREVIEW"; color: window.mutedText; font.pixelSize: 11 }
-            Item { Layout.fillWidth: true }
-            Label { text: "LOCAL PROCESSING"; color: "#8fd6b0"; font.pixelSize: 10; font.bold: true }
+        onErrorOccurred: function(error, errorString) {
+            if (error !== Camera.NoError) { window.cameraError = errorString; window.cameraStatus = "Error de cámara" }
+        }
+        onCameraDeviceChanged: window.refreshFormats()
+    }
+    CaptureSession { camera: camera; videoOutput: videoOutput }
+
+    function refreshCameras() {
+        const inputs = mediaDevices.videoInputs
+        if (!inputs || inputs.length === 0) {
+            selectedDeviceIndex = -1; cameraEnabled = false
+            cameraStatus = "No se detectaron cámaras"; cameraError = ""; deviceSelector.currentIndex = -1
+            availableResolutions = []
+            return
+        }
+        let nextIndex = -1
+        for (let i = 0; i < inputs.length; ++i) {
+            if (inputs[i].isDefault) { nextIndex = i; break }
+        }
+        if (nextIndex < 0) nextIndex = 0
+        selectedDeviceIndex = nextIndex
+        deviceSelector.currentIndex = nextIndex
+        cameraEnabled = true
+        cameraStatus = "Cámara detectada · iniciando"
+        cameraError = ""
+        refreshFormats()
+    }
+    function refreshFormats() {
+        const inputs = mediaDevices.videoInputs
+        if (selectedDeviceIndex < 0 || selectedDeviceIndex >= inputs.length) { availableResolutions = []; return }
+        const formats = inputs[selectedDeviceIndex].videoFormats
+        const unique = []
+        for (let i = 0; i < formats.length; ++i) {
+            const size = formats[i].resolution
+            const key = size.width + "x" + size.height
+            if (size.width > 0 && size.height > 0 && unique.indexOf(key) < 0) unique.push(key)
+        }
+        availableResolutions = unique
+        if (unique.length > 0) {
+            const current = camera.cameraFormat.resolution
+            const currentKey = current.width + "x" + current.height
+            const found = unique.indexOf(currentKey)
+            resolutionSelector.currentIndex = found >= 0 ? found : 0
+            applyCameraFormat()
         }
     }
+    function applyCameraFormat() {
+        if (selectedDeviceIndex < 0 || selectedDeviceIndex >= mediaDevices.videoInputs.length) return
+        if (resolutionSelector.currentIndex < 0 || resolutionSelector.currentIndex >= availableResolutions.length) return
+        const parts = availableResolutions[resolutionSelector.currentIndex].split("x")
+        const targetWidth = Number(parts[0]), targetHeight = Number(parts[1])
+        const targetFps = Number(fpsSelector.currentText)
+        const formats = mediaDevices.videoInputs[selectedDeviceIndex].videoFormats
+        let selectedFormat = null, bestScore = Number.MAX_VALUE
+        for (let i = 0; i < formats.length; ++i) {
+            const candidate = formats[i], size = candidate.resolution
+            if (size.width !== targetWidth || size.height !== targetHeight) continue
+            const minRate = candidate.minFrameRate, maxRate = candidate.maxFrameRate
+            const supported = targetFps >= minRate && targetFps <= maxRate
+            const score = supported ? 0 : Math.min(Math.abs(targetFps - minRate), Math.abs(targetFps - maxRate)) + 1000
+            if (score < bestScore) { bestScore = score; selectedFormat = candidate }
+        }
+        if (selectedFormat !== null) camera.cameraFormat = selectedFormat
+    }
+    function chooseDevice(index) {
+        if (index < 0 || index >= mediaDevices.videoInputs.length) return
+        camera.active = false
+        selectedDeviceIndex = index
+        cameraError = ""; cameraStatus = "Cambiando cámara..."; cameraEnabled = true
+        refreshFormats()
+        camera.active = true
+    }
 
+    header: ToolBar {
+        background: Rectangle { color: "#171c23"; border.color: window.borderColor }
+        RowLayout {
+            anchors.fill: parent; anchors.leftMargin: 22; anchors.rightMargin: 22; spacing: 12
+            Rectangle { width: 30; height: 30; radius: 9; color: "#263b5c"; Text { anchors.centerIn: parent; text: "AI"; color: "#dce9ff"; font.bold: true } }
+            Label { text: "BACKGROUND STUDIO"; color: "#f2f5fa"; font.pixelSize: 14; font.bold: true; font.letterSpacing: 1.1 }
+            Label { text: "CAPTURA 0.2"; color: window.mutedText; font.pixelSize: 11 }
+            Item { Layout.fillWidth: true }
+            Rectangle {
+                radius: 10; color: framePipeline.connected ? "#18372c" : "#292f39"
+                implicitWidth: stateLabel.implicitWidth + 20; implicitHeight: 28
+                Label { id: stateLabel; anchors.centerIn: parent; text: framePipeline.connected ? "FLUJO DE VIDEO CONECTADO" : "INICIANDO FLUJO"; color: framePipeline.connected ? "#8fd6b0" : "#bdc7d4"; font.pixelSize: 9; font.bold: true }
+            }
+        }
+    }
     RowLayout {
-        anchors.fill: parent
-        anchors.margins: 18
-        spacing: 16
-
+        anchors.fill: parent; anchors.margins: 18; spacing: 16
         Rectangle {
-            Layout.preferredWidth: 220
-            Layout.fillHeight: true
-            radius: 12
-            color: window.panelColor
-            border.color: window.borderColor
-
+            Layout.preferredWidth: 220; Layout.fillHeight: true; radius: 12; color: window.panelColor; border.color: window.borderColor
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 8
-                Label {
-                    text: "STUDIO"; color: window.mutedText
-                    font.pixelSize: 10; font.bold: true; Layout.bottomMargin: 8
-                }
+                anchors.fill: parent; anchors.margins: 14; spacing: 8
+                Label { text: "STUDIO"; color: window.mutedText; font.pixelSize: 10; font.bold: true; Layout.bottomMargin: 8 }
                 Repeater {
-                    model: [["⌂", "Inicio"], ["◉", "Cámara"], ["▧", "Fondos"],
-                            ["✧", "Efectos"], ["◎", "Inteligencia artificial"], ["▣", "Salida y OBS"]]
+                    model: [["⌂", "Inicio"], ["◉", "Cámara"], ["▧", "Fondos"], ["✧", "Efectos"], ["◎", "Inteligencia artificial"], ["▣", "Salida y OBS"]]
                     delegate: Rectangle {
                         required property var modelData
-                        Layout.fillWidth: true
-                        height: 42
-                        radius: 8
-                        color: index === 0 ? "#26364d" : "transparent"
+                        Layout.fillWidth: true; height: 42; radius: 8; color: index === 1 ? "#26364d" : "transparent"
                         RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            spacing: 11
-                            Label {
-                                text: modelData[0]
-                                color: index === 0 ? "#a9cbff" : window.mutedText
-                                font.pixelSize: 17
-                            }
-                            Label {
-                                text: modelData[1]
-                                color: index === 0 ? "#f1f6ff" : "#c0c8d3"
-                                font.pixelSize: 12
-                            }
+                            anchors.fill: parent; anchors.leftMargin: 10; spacing: 11
+                            Label { text: modelData[0]; color: index === 1 ? "#a9cbff" : window.mutedText; font.pixelSize: 17 }
+                            Label { text: modelData[1]; color: index === 1 ? "#f1f6ff" : "#c0c8d3"; font.pixelSize: 12 }
                             Item { Layout.fillWidth: true }
                         }
                     }
                 }
                 Item { Layout.fillHeight: true }
                 Rectangle {
-                    Layout.fillWidth: true
-                    radius: 8
-                    color: "#202833"
-                    border.color: window.borderColor
-                    implicitHeight: 76
+                    Layout.fillWidth: true; radius: 8; color: "#202833"; border.color: window.borderColor; implicitHeight: 82
                     Column {
                         anchors.fill: parent; anchors.margins: 10; spacing: 5
-                        Label { text: "MOTOR DE CAPTURA"; color: window.mutedText; font.pixelSize: 9; font.bold: true }
-                        Label { text: "Pendiente de implementar"; color: "#e6c78c"; font.pixelSize: 11 }
+                        Label { text: "ESTADO DE CÁMARA"; color: window.mutedText; font.pixelSize: 9; font.bold: true }
+                        Label { text: window.cameraStatus; color: window.cameraError.length ? "#ef9a9a" : "#8fd6b0"; font.pixelSize: 11; wrapMode: Text.WordWrap }
                     }
                 }
             }
         }
-
         ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 14
+            Layout.fillWidth: true; Layout.fillHeight: true; spacing: 14
             RowLayout {
                 Layout.fillWidth: true
-                Label { text: "Estudio"; color: "#f2f5fa"; font.pixelSize: 23; font.bold: true }
+                Label { text: "Estudio de cámara"; color: "#f2f5fa"; font.pixelSize: 23; font.bold: true }
                 Item { Layout.fillWidth: true }
-                Label { text: "SIN CÁMARA CONECTADA"; color: "#e6c78c"; font.pixelSize: 10; font.bold: true }
+                Label { text: mediaDevices.videoInputs.length + " dispositivo(s)"; color: window.mutedText; font.pixelSize: 11 }
             }
             Rectangle {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                radius: 14
-                color: "#0b0e12"
-                border.color: window.borderColor
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 12
-                    Rectangle {
-                        width: 64; height: 64; radius: 18; color: "#1b2737"
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        Text { anchors.centerIn: parent; text: "◉"; color: "#9fc4ff"; font.pixelSize: 30 }
+                Layout.fillWidth: true; Layout.fillHeight: true; radius: 14; color: "#080a0e"; border.color: window.borderColor; clip: true
+                VideoOutput { id: videoOutput; anchors.fill: parent; fillMode: VideoOutput.PreserveAspectFit }
+                Rectangle {
+                    anchors.centerIn: parent; width: placeholderColumn.implicitWidth + 48; height: placeholderColumn.implicitHeight + 40
+                    radius: 12; color: "#d90b0e12"
+                    visible: !camera.active || camera.cameraStatus !== Camera.Active
+                    Column {
+                        id: placeholderColumn; anchors.centerIn: parent; spacing: 10
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: mediaDevices.videoInputs.length === 0 ? "◉" : "◌"; color: "#9fc4ff"; font.pixelSize: 34 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: mediaDevices.videoInputs.length === 0 ? "No se encontró una webcam" : "Conectando con la cámara..."; color: "#e8edf5"; font.pixelSize: 16; font.bold: true }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: window.cameraError.length ? window.cameraError : "La imagen aparecerá aquí cuando el dispositivo esté activo."; color: window.mutedText; font.pixelSize: 11; wrapMode: Text.WordWrap }
                     }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Vista previa"; color: "#e8edf5"; font.pixelSize: 19; font.bold: true
-                    }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: "La captura de cámara se incorporará en la siguiente etapa."
-                        color: window.mutedText; font.pixelSize: 12
+                }
+                Rectangle {
+                    anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 14; radius: 7
+                    color: "#b0101318"; width: liveLabel.implicitWidth + 18; height: 27
+                    visible: camera.active && camera.cameraStatus === Camera.Active
+                    Row {
+                        anchors.centerIn: parent; spacing: 6
+                        Rectangle { width: 7; height: 7; radius: 4; color: "#ef6262"; anchors.verticalCenter: parent.verticalCenter }
+                        Label { id: liveLabel; text: "EN VIVO"; color: "white"; font.pixelSize: 9; font.bold: true }
                     }
                 }
             }
             Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 76
-                radius: 12
-                color: window.panelColor
-                border.color: window.borderColor
+                Layout.fillWidth: true; Layout.preferredHeight: 70; radius: 12; color: window.panelColor; border.color: window.borderColor
                 RowLayout {
-                    anchors.fill: parent; anchors.margins: 14
-                    Label { text: "Procesamiento IA"; color: "#e8edf5"; font.pixelSize: 12; font.bold: true }
-                    Label { text: "No iniciado"; color: window.mutedText; font.pixelSize: 11 }
+                    anchors.fill: parent; anchors.margins: 14; spacing: 18
+                    Column { spacing: 3; Label { text: "FOTOGRAMAS"; color: window.mutedText; font.pixelSize: 9; font.bold: true } Label { text: framePipeline.frameCount.toString(); color: "#e8edf5"; font.pixelSize: 14; font.bold: true } }
+                    Column { spacing: 3; Label { text: "FPS REAL"; color: window.mutedText; font.pixelSize: 9; font.bold: true } Label { text: framePipeline.fpsEstimate.toFixed(1); color: "#e8edf5"; font.pixelSize: 14; font.bold: true } }
+                    Column { spacing: 3; Label { text: "TAMAÑO DEL FRAME"; color: window.mutedText; font.pixelSize: 9; font.bold: true } Label { text: framePipeline.frameSize; color: "#e8edf5"; font.pixelSize: 14; font.bold: true } }
                     Item { Layout.fillWidth: true }
-                    Label { text: "CPU · GPU opcional"; color: window.mutedText; font.pixelSize: 11 }
+                    Button {
+                        text: camera.active ? "Detener cámara" : "Iniciar cámara"
+                        onClicked: {
+                            window.cameraEnabled = !window.cameraEnabled
+                            camera.active = window.cameraEnabled && window.selectedDeviceIndex >= 0
+                            window.cameraStatus = window.cameraEnabled ? "Cámara iniciando..." : "Cámara detenida"
+                        }
+                    }
                 }
             }
         }
-
         Rectangle {
-            Layout.preferredWidth: 250
-            Layout.fillHeight: true
-            radius: 12
-            color: window.panelColor
-            border.color: window.borderColor
+            Layout.preferredWidth: 260; Layout.fillHeight: true; radius: 12; color: window.panelColor; border.color: window.borderColor
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 12
-                Label { text: "PROPIEDADES"; color: window.mutedText; font.pixelSize: 10; font.bold: true }
-                Label { text: "Fondo"; color: "#f0f3f8"; font.pixelSize: 14; font.bold: true }
-                Rectangle {
-                    Layout.fillWidth: true; height: 88; radius: 8
-                    color: "#202833"; border.color: window.borderColor
-                    Label {
-                        anchors.centerIn: parent
-                        text: "Sin fondo seleccionado"; color: window.mutedText; font.pixelSize: 11
-                    }
+                anchors.fill: parent; anchors.margins: 14; spacing: 12
+                Label { text: "DISPOSITIVO Y CAPTURA"; color: window.mutedText; font.pixelSize: 10; font.bold: true }
+                Label { text: "Cámara conectada"; color: "#f0f3f8"; font.pixelSize: 13; font.bold: true }
+                ComboBox {
+                    id: deviceSelector; Layout.fillWidth: true; model: mediaDevices.videoInputs; textRole: "description"
+                    enabled: mediaDevices.videoInputs.length > 0
+                    onActivated: window.chooseDevice(currentIndex)
                 }
-                Label { text: "Efectos"; color: "#f0f3f8"; font.pixelSize: 14; font.bold: true }
-                Repeater {
-                    model: ["Eliminar fondo", "Desenfoque", "Refinar bordes", "Conservar cabello"]
-                    delegate: CheckBox {
-                        required property string modelData
-                        text: modelData
-                        enabled: false
-                        opacity: 0.65
-                    }
-                }
-                Item { Layout.fillHeight: true }
                 Label {
                     Layout.fillWidth: true
-                    text: "Los controles se habilitarán cuando estén implementados los motores de captura y composición."
+                    text: mediaDevices.videoInputs.length === 0 ? "Conecta una webcam USB o habilita la cámara integrada." : "La cámara predeterminada se selecciona automáticamente."
                     color: window.mutedText; font.pixelSize: 10; wrapMode: Text.WordWrap
                 }
+                Rectangle { Layout.fillWidth: true; height: 1; color: window.borderColor }
+                Label { text: "Resolución"; color: "#f0f3f8"; font.pixelSize: 13; font.bold: true }
+                ComboBox { id: resolutionSelector; Layout.fillWidth: true; model: window.availableResolutions; enabled: window.availableResolutions.length > 0; onActivated: window.applyCameraFormat() }
+                Label { text: "Frecuencia de captura"; color: "#f0f3f8"; font.pixelSize: 13; font.bold: true }
+                ComboBox { id: fpsSelector; Layout.fillWidth: true; model: ["15", "24", "25", "30", "50", "60"]; currentIndex: 3; enabled: window.availableResolutions.length > 0; onActivated: window.applyCameraFormat() }
+                Rectangle { Layout.fillWidth: true; height: 1; color: window.borderColor }
+                Label { text: "ESTADO DEL MOTOR"; color: window.mutedText; font.pixelSize: 10; font.bold: true }
+                Label { text: framePipeline.connected ? "Entrada de fotogramas conectada" : "Esperando entrada de vídeo"; color: framePipeline.connected ? "#8fd6b0" : "#e6c78c"; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                Label {
+                    Layout.fillWidth: true
+                    text: "El flujo de frames queda disponible para el motor de segmentación. El procesamiento IA se añadirá sobre esta entrada sin bloquear la captura."
+                    color: window.mutedText; font.pixelSize: 10; wrapMode: Text.WordWrap
+                }
+                Item { Layout.fillHeight: true }
+                Button { Layout.fillWidth: true; text: "Volver a detectar cámaras"; onClicked: window.refreshCameras() }
             }
         }
+    }
+    Component.onCompleted: {
+        refreshCameras()
+        framePipeline.attachVideoSink(videoOutput.videoSink)
     }
 }
