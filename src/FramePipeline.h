@@ -34,6 +34,7 @@ private:
     QSize m_lastFrameSize;
     QTimer m_statsTimer;
     QElapsedTimer m_clock;
+    qint64 m_lastStatsTimeMs = 0;
     double m_fpsEstimate = 0.0;
     bool m_connected = false;
 };
