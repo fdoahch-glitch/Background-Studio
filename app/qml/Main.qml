@@ -19,6 +19,7 @@ ApplicationWindow {
     property bool cameraEnabled: true
     property int selectedDeviceIndex: -1
     property var availableResolutions: []
+    property var availableFrameRates: []
     property string cameraStatus: "Buscando cámaras..."
     property string cameraError: ""
 
@@ -90,8 +91,45 @@ ApplicationWindow {
             const currentKey = current.width + "x" + current.height
             const found = unique.indexOf(currentKey)
             resolutionSelector.currentIndex = found >= 0 ? found : 0
-            applyCameraFormat()
+            refreshFrameRates()
+        } else {
+            availableFrameRates = []
         }
+    }
+    function refreshFrameRates() {
+        if (selectedDeviceIndex < 0 || resolutionSelector.currentIndex < 0) {
+            availableFrameRates = []
+            return
+        }
+        const parts = availableResolutions[resolutionSelector.currentIndex].split("x")
+        const targetWidth = Number(parts[0]), targetHeight = Number(parts[1])
+        const formats = mediaDevices.videoInputs[selectedDeviceIndex].videoFormats
+        const standardRates = [15, 24, 25, 30, 50, 60]
+        const supported = []
+        for (let i = 0; i < formats.length; ++i) {
+            const format = formats[i], size = format.resolution
+            if (size.width !== targetWidth || size.height !== targetHeight) continue
+            for (let j = 0; j < standardRates.length; ++j) {
+                const rate = standardRates[j]
+                if (rate >= format.minFrameRate - 0.5 && rate <= format.maxFrameRate + 0.5
+                    && supported.indexOf(String(rate)) < 0)
+                    supported.push(String(rate))
+            }
+        }
+        if (supported.length === 0) {
+            let bestRate = 0
+            for (let i = 0; i < formats.length; ++i) {
+                const format = formats[i], size = format.resolution
+                if (size.width === targetWidth && size.height === targetHeight)
+                    bestRate = Math.max(bestRate, Math.round(format.maxFrameRate))
+            }
+            if (bestRate > 0) supported.push(String(bestRate))
+        }
+        availableFrameRates = supported
+        let preferred = supported.indexOf("30")
+        if (preferred < 0) preferred = supported.length > 0 ? 0 : -1
+        fpsSelector.currentIndex = preferred
+        applyCameraFormat()
     }
     function applyCameraFormat() {
         if (selectedDeviceIndex < 0 || selectedDeviceIndex >= mediaDevices.videoInputs.length) return
@@ -113,11 +151,9 @@ ApplicationWindow {
     }
     function chooseDevice(index) {
         if (index < 0 || index >= mediaDevices.videoInputs.length) return
-        camera.active = false
         selectedDeviceIndex = index
         cameraError = ""; cameraStatus = "Cambiando cámara..."; cameraEnabled = true
         refreshFormats()
-        camera.active = true
     }
 
     header: ToolBar {
@@ -241,7 +277,7 @@ ApplicationWindow {
                 Label { text: "Resolución"; color: "#f0f3f8"; font.pixelSize: 13; font.bold: true }
                 ComboBox { id: resolutionSelector; Layout.fillWidth: true; model: window.availableResolutions; enabled: window.availableResolutions.length > 0; onActivated: window.applyCameraFormat() }
                 Label { text: "Frecuencia de captura"; color: "#f0f3f8"; font.pixelSize: 13; font.bold: true }
-                ComboBox { id: fpsSelector; Layout.fillWidth: true; model: ["15", "24", "25", "30", "50", "60"]; currentIndex: 3; enabled: window.availableResolutions.length > 0; onActivated: window.applyCameraFormat() }
+                ComboBox { id: fpsSelector; Layout.fillWidth: true; model: window.availableFrameRates; enabled: window.availableFrameRates.length > 0; onActivated: window.applyCameraFormat() }
                 Rectangle { Layout.fillWidth: true; height: 1; color: window.borderColor }
                 Label { text: "ESTADO DEL MOTOR"; color: window.mutedText; font.pixelSize: 10; font.bold: true }
                 Label { text: framePipeline.connected ? "Entrada de fotogramas conectada" : "Esperando entrada de vídeo"; color: framePipeline.connected ? "#8fd6b0" : "#e6c78c"; font.pixelSize: 11; wrapMode: Text.WordWrap }
