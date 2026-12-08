@@ -2,7 +2,7 @@
 
 ## Implemented: camera capture foundation
 
-Qt Multimedia provides the cross-platform camera backend. The QML studio owns device enumeration, selection, camera activation, format selection and live preview. The camera's VideoOutput sink is attached to the C++ FramePipeline.
+Qt Multimedia provides the cross-platform camera backend. Qt Core's CameraPermission requests and tracks camera access on platforms that require runtime authorization. The QML studio owns device enumeration, selection, camera activation, format selection and live preview. The camera's VideoOutput sink is attached to the C++ FramePipeline.
 
 ### Capture data path
 
