@@ -88,7 +88,7 @@ jobs:
           $expected = "35ec1ecd9ee7f85073c99c00020b7f6751b69506eeacf683bc8665f6117f85b0"
           $actual = (Get-FileHash ".deps/selfie_multiclass_256x256.onnx" -Algorithm SHA256).Hash.ToLower()
           if ($actual -ne $expected) { throw "Selfie ONNX model checksum mismatch: $actual" }
-          "$PWD/.deps/onnxruntime/bin" >> $env:GITHUB_PATH
+          "$PWD/.deps/onnxruntime/lib" >> $env:GITHUB_PATH
 
       - name: Configure Linux
         if: runner.os == 'Linux'
