@@ -6,8 +6,28 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME "Build the ONNX Runtime CPU segmentation provider for the desktop app" OFF)
+option(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME "Build the shared ONNX Runtime CPU segmentation provider" OFF)
 set(ONNXRUNTIME_ROOT "" CACHE PATH "ONNX Runtime SDK root directory")
+
+if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
+    find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h
+        HINTS "${ONNXRUNTIME_ROOT}/include"
+              "${ONNXRUNTIME_ROOT}/include/onnxruntime/core/session"
+        REQUIRED
+    )
+    find_library(ONNXRUNTIME_LIBRARY NAMES onnxruntime
+        HINTS "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/lib64"
+        REQUIRED
+    )
+    add_library(aibg-segmentation-core STATIC src/core/OnnxSegmentationEngine.cpp)
+    target_include_directories(aibg-segmentation-core PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/core"
+        "${ONNXRUNTIME_INCLUDE_DIR}"
+    )
+    target_link_libraries(aibg-segmentation-core PUBLIC "${ONNXRUNTIME_LIBRARY}")
+    target_compile_definitions(aibg-segmentation-core PUBLIC AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=1)
+    set_target_properties(aibg-segmentation-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()
 option(AI_BACKGROUND_STUDIO_BUILD_APP "Build the standalone Qt desktop application" ON)
 option(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN "Build the native OBS Studio filter module" OFF)
 set(OBS_PLUGIN_INSTALL_DIR "" CACHE PATH "OBS plugin bundle root, e.g. $ENV{APPDATA}/obs-studio/plugins/ai-background-studio")
@@ -38,18 +58,8 @@ if(AI_BACKGROUND_STUDIO_BUILD_APP)
     )
 
     if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
-        find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h
-            HINTS "${ONNXRUNTIME_ROOT}/include"
-                  "${ONNXRUNTIME_ROOT}/include/onnxruntime/core/session"
-            REQUIRED
-        )
-        find_library(ONNXRUNTIME_LIBRARY NAMES onnxruntime
-            HINTS "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/lib64"
-            REQUIRED
-        )
-        target_include_directories(ai-background-studio PRIVATE "${ONNXRUNTIME_INCLUDE_DIR}")
-        target_link_libraries(ai-background-studio PRIVATE "${ONNXRUNTIME_LIBRARY}")
-        target_compile_definitions(ai-background-studio PRIVATE AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=1)
+        target_link_libraries(ai-background-studio PRIVATE aibg-segmentation-core)
+        target_compile_definitions(ai-background-studio PRIVATE AI_BACKGROUND_STUDIO_WITH_CORE_ONNX=1)
     endif()
 
     if(WIN32)
@@ -81,6 +91,11 @@ if(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN)
         target_link_libraries(ai-background-studio-obs PRIVATE libobs)
     else()
         message(FATAL_ERROR "libobs was found but exported neither OBS::libobs nor libobs target")
+    endif()
+
+    if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
+        target_link_libraries(ai-background-studio-obs PRIVATE aibg-segmentation-core)
+        target_compile_definitions(ai-background-studio-obs PRIVATE AI_BACKGROUND_STUDIO_WITH_CORE_ONNX=1)
     endif()
 
     if(OBS_PLUGIN_INSTALL_DIR)
