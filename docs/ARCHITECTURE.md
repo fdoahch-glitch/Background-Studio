@@ -19,6 +19,20 @@ FramePipeline counts valid frames, estimates observed FPS and records frame dime
 
 The ONNX adapter's expected tensor contract and limitations are documented in [SEGMENTATION.md](SEGMENTATION.md). The default build without ONNX Runtime remains functional as a camera studio and reports that segmentation is unavailable.
 
+## Background compositor
+
+The compositor receives the original camera frame and the latest segmentation mask through independent latest-value slots. A dedicated worker converts frames, refines the mask, applies alpha and composes the selected background. The slots are bounded: new frames and masks replace pending values rather than accumulating latency.
+
+- Mask refinement: bounded box smoothing and feather control.
+- Alpha output: RGBA foreground with transparent pixels outside the subject.
+- Static background: local image loaded by the compositor and center-cropped to fill the camera frame.
+- Video background: a Qt Multimedia QVideoSink supplies the latest decoded video frame.
+- Blur background: bounded-radius CPU blur of the camera image.
+- Qt Quick preview: custom painted item displays compositor output above the camera preview.
+- Input guard: compositor rejects frames above 16 megapixels or 4096 pixels on either axis.
+
+The compositor is CPU-based and its real-time performance depends on camera resolution, mask model, CPU and frame rate. A physical webcam and an ONNX model are required to validate the complete live path. No model weights are bundled.
+
 ## Device and format behavior
 
 - Selects the operating-system default camera when available, otherwise the first available device.
