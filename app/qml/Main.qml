@@ -6,34 +6,6 @@ import QtMultimedia
 import QtQuick.Dialogs
 import AIBackgroundStudio 1.0
 
-FileDialog {
-    id: backgroundImageDialog
-    title: "Seleccionar imagen de fondo"
-    nameFilters: ["Imágenes (*.png *.jpg *.jpeg *.webp *.bmp)"]
-    onAccepted: compositorService.setBackgroundImage(selectedFile.toLocalFile())
-}
-FileDialog {
-    id: backgroundVideoDialog
-    title: "Seleccionar vídeo de fondo"
-    nameFilters: ["Vídeos (*.mp4 *.mov *.mkv *.webm *.avi)"]
-    onAccepted: {
-        backgroundPlayer.source = selectedFile
-        backgroundPlayer.play()
-        compositorService.setMode("video")
-    }
-}
-MediaPlayer {
-    id: backgroundPlayer
-    loops: MediaPlayer.Infinite
-    videoOutput: backgroundVideoOutput
-    audioOutput: null
-}
-VideoOutput {
-    id: backgroundVideoOutput
-    width: 2
-    height: 2
-    visible: false
-}
 ApplicationWindow {
     id: window
     width: 1440
@@ -53,6 +25,35 @@ ApplicationWindow {
     property var availableFrameRates: []
     property string cameraStatus: "Buscando cámaras..."
     property string cameraError: ""
+
+    FileDialog {
+        id: backgroundImageDialog
+        title: "Seleccionar imagen de fondo"
+        nameFilters: ["Imágenes (*.png *.jpg *.jpeg *.webp *.bmp)"]
+        onAccepted: compositorService.setBackgroundImage(selectedFile.toLocalFile())
+    }
+    FileDialog {
+        id: backgroundVideoDialog
+        title: "Seleccionar vídeo de fondo"
+        nameFilters: ["Vídeos (*.mp4 *.mov *.mkv *.webm *.avi)"]
+        onAccepted: {
+            backgroundPlayer.source = selectedFile
+            backgroundPlayer.play()
+            compositorService.setMode("video")
+        }
+    }
+    MediaPlayer {
+        id: backgroundPlayer
+        loops: MediaPlayer.Infinite
+        videoOutput: backgroundVideoOutput
+        audioOutput: null
+    }
+    VideoOutput {
+        id: backgroundVideoOutput
+        width: 2
+        height: 2
+        visible: false
+    }
 
     MediaDevices {
         id: mediaDevices
