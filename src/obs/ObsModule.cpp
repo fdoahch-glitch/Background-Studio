@@ -63,12 +63,12 @@ void filterUpdate(void *data, obs_data_t *settings)
     state->modelPath = bstrdup(path ? path : "");
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
     state->modelLoaded = false;
-    if (state->engine && path && path[0]) {
+    if (state->engine) {
         std::string error;
-        state->modelLoaded = state->engine->loadModel(path, error);
-        if (!state->modelLoaded)
+        state->modelLoaded = state->engine->loadModel(path ? path : "", error);
+        if (path && path[0] && !state->modelLoaded)
             blog(LOG_WARNING, "[AI Background Studio] ONNX model load failed: %s", error.c_str());
-        else
+        else if (state->modelLoaded)
             blog(LOG_INFO, "[AI Background Studio] ONNX model loaded; inference backend ready.");
     }
 #endif
