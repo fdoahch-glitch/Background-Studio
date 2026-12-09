@@ -187,7 +187,7 @@ ApplicationWindow {
             anchors.fill: parent; anchors.leftMargin: 22; anchors.rightMargin: 22; spacing: 12
             Rectangle { width: 30; height: 30; radius: 9; color: "#263b5c"; Text { anchors.centerIn: parent; text: "AI"; color: "#dce9ff"; font.bold: true } }
             Label { text: "BACKGROUND STUDIO"; color: "#f2f5fa"; font.pixelSize: 14; font.bold: true; font.letterSpacing: 1.1 }
-            Label { text: "CAPTURA 0.2"; color: window.mutedText; font.pixelSize: 11 }
+            Label { text: "ESTUDIO 0.3"; color: window.mutedText; font.pixelSize: 11 }
             Item { Layout.fillWidth: true }
             Rectangle {
                 radius: 10; color: framePipeline.connected ? "#18372c" : "#292f39"
