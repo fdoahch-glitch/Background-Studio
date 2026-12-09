@@ -22,6 +22,7 @@ class OnnxSegmentationEngine final : public ISegmentationEngine {
     std::unique_ptr<Ort::Session> session_;
     std::string inputName_;
     std::string outputName_;
+    bool inputNhwc_ = false;
 
     static bool readRgb(const ConstImageView &image, std::uint32_t x,
                         std::uint32_t y, float *r, float *g, float *b)
@@ -47,6 +48,7 @@ public:
         session_.reset();
         inputName_.clear();
         outputName_.clear();
+        inputNhwc_ = false;
         if (modelPath.empty()) {
             error = "The ONNX model path is empty.";
             return false;
@@ -69,6 +71,32 @@ public:
                 error = "The model must expose exactly one input and at least one output.";
                 return false;
             }
+
+            const auto inputInfo = session_->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo();
+            if (inputInfo.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+                session_.reset();
+                error = "The ONNX image input must contain float values.";
+                return false;
+            }
+            const auto inputShape = inputInfo.GetShape();
+            if (inputShape.size() != 4 || (inputShape[0] > 0 && inputShape[0] != 1)) {
+                session_.reset();
+                error = "The ONNX image input must be a rank-4 tensor with batch size one.";
+                return false;
+            }
+
+            const bool isNchw = inputShape[1] == 3 &&
+                (inputShape[2] == 256 || inputShape[2] == -1) &&
+                (inputShape[3] == 256 || inputShape[3] == -1);
+            const bool isNhwc = inputShape[3] == 3 &&
+                (inputShape[1] == 256 || inputShape[1] == -1) &&
+                (inputShape[2] == 256 || inputShape[2] == -1);
+            if (!isNchw && !isNhwc) {
+                session_.reset();
+                error = "The ONNX input must be RGB NCHW or NHWC at 256x256 (or dynamic spatial dimensions).";
+                return false;
+            }
+            inputNhwc_ = isNhwc;
 
             Ort::AllocatorWithDefaultOptions allocator;
             auto input = session_->GetInputNameAllocated(0, allocator);
@@ -114,17 +142,27 @@ public:
                         error = "Unsupported input pixel format.";
                         return false;
                     }
-                    const auto index = static_cast<std::size_t>(y) * kInputSize + x;
-                    input[index] = r;
-                    input[plane + index] = g;
-                    input[2 * plane + index] = b;
+                    const auto pixelIndex = static_cast<std::size_t>(y) * kInputSize + x;
+                    if (inputNhwc_) {
+                        const auto index = pixelIndex * 3;
+                        input[index] = r;
+                        input[index + 1] = g;
+                        input[index + 2] = b;
+                    } else {
+                        input[pixelIndex] = r;
+                        input[plane + pixelIndex] = g;
+                        input[2 * plane + pixelIndex] = b;
+                    }
                 }
             }
 
-            const std::array<std::int64_t, 4> dimensions{
-                1, 3, static_cast<std::int64_t>(kInputSize),
-                static_cast<std::int64_t>(kInputSize)
+            const std::array<std::int64_t, 4> nchwDimensions{
+                1, 3, static_cast<std::int64_t>(kInputSize), static_cast<std::int64_t>(kInputSize)
             };
+            const std::array<std::int64_t, 4> nhwcDimensions{
+                1, static_cast<std::int64_t>(kInputSize), static_cast<std::int64_t>(kInputSize), 3
+            };
+            const auto &dimensions = inputNhwc_ ? nhwcDimensions : nchwDimensions;
             auto memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
             auto tensor = Ort::Value::CreateTensor<float>(
                 memory, input.data(), input.size(), dimensions.data(), dimensions.size());
@@ -137,26 +175,47 @@ public:
                 return false;
             }
 
-            auto info = outputs.front().GetTensorTypeAndShapeInfo();
+            const auto info = outputs.front().GetTensorTypeAndShapeInfo();
             if (info.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
                 error = "The ONNX mask output must contain float values.";
                 return false;
             }
             const auto shape = info.GetShape();
-            if (shape.size() < 2) {
-                error = "The ONNX output does not contain image dimensions.";
-                return false;
+            std::int64_t outHeight = 0;
+            std::int64_t outWidth = 0;
+            std::int64_t channels = 1;
+            bool outputNhwc = false;
+            if (shape.size() == 4 && shape[0] == 1) {
+                const bool nchw = shape[1] > 0 && shape[1] <= 32 &&
+                    shape[2] > 0 && shape[3] > 0;
+                const bool nhwc = shape[3] > 0 && shape[3] <= 32 &&
+                    shape[1] > 0 && shape[2] > 0;
+                if (nhwc && (!nchw || shape[3] > 1)) {
+                    outputNhwc = true;
+                    outHeight = shape[1];
+                    outWidth = shape[2];
+                    channels = shape[3];
+                } else if (nchw) {
+                    outHeight = shape[2];
+                    outWidth = shape[3];
+                    channels = shape[1];
+                }
+            } else if (shape.size() == 3 && shape[0] == 1) {
+                outHeight = shape[1];
+                outWidth = shape[2];
             }
-            const auto outHeight = shape[shape.size() - 2];
-            const auto outWidth = shape.back();
-            if (outWidth <= 0 || outHeight <= 0 || outWidth > 8192 || outHeight > 8192 ||
-                info.GetElementCount() < static_cast<std::size_t>(outWidth * outHeight)) {
-                error = "The ONNX output mask dimensions are invalid.";
+            if (outWidth <= 0 || outHeight <= 0 || channels <= 0 ||
+                outWidth > 8192 || outHeight > 8192 || channels > 32 ||
+                info.GetElementCount() < static_cast<std::size_t>(outWidth) *
+                    static_cast<std::size_t>(outHeight) * static_cast<std::size_t>(channels)) {
+                error = "The ONNX output must be a [1,H,W], [1,1,H,W], [1,H,W,1], or multi-class [1,C,H,W]/[1,H,W,C] float mask.";
                 return false;
             }
 
             const auto *values = outputs.front().GetTensorData<float>();
             const float threshold = std::clamp(options.threshold, 0.0F, 1.0F);
+            const auto outputPlane = static_cast<std::size_t>(outHeight) *
+                                     static_cast<std::size_t>(outWidth);
             for (std::uint32_t y = 0; y < mask.height; ++y) {
                 auto *destination = mask.data + static_cast<std::size_t>(y) * mask.rowStrideBytes;
                 const auto sourceY = std::min<std::uint32_t>(
@@ -166,12 +225,42 @@ public:
                     const auto sourceX = std::min<std::uint32_t>(
                         static_cast<std::uint32_t>(outWidth - 1),
                         static_cast<std::uint32_t>((static_cast<std::uint64_t>(x) * outWidth) / mask.width));
-                    float probability = values[static_cast<std::size_t>(sourceY) *
-                                               static_cast<std::size_t>(outWidth) + sourceX];
-                    if (!std::isfinite(probability))
-                        probability = 0.0F;
-                    if (probability < 0.0F || probability > 1.0F)
-                        probability = 1.0F / (1.0F + std::exp(-std::clamp(probability, -16.0F, 16.0F)));
+                    const auto pixelIndex = static_cast<std::size_t>(sourceY) *
+                                            static_cast<std::size_t>(outWidth) + sourceX;
+                    float probability = 0.0F;
+                    if (channels == 1) {
+                        const float raw = values[pixelIndex];
+                        probability = std::isfinite(raw) ? raw : 0.0F;
+                        if (probability < 0.0F || probability > 1.0F)
+                            probability = 1.0F / (1.0F + std::exp(-std::clamp(probability, -16.0F, 16.0F)));
+                    } else {
+                        float maxLogit = -std::numeric_limits<float>::infinity();
+                        for (std::int64_t channel = 0; channel < channels; ++channel) {
+                            const auto index = outputNhwc
+                                ? pixelIndex * static_cast<std::size_t>(channels) + static_cast<std::size_t>(channel)
+                                : static_cast<std::size_t>(channel) * outputPlane + pixelIndex;
+                            if (std::isfinite(values[index]))
+                                maxLogit = std::max(maxLogit, values[index]);
+                        }
+                        if (!std::isfinite(maxLogit)) {
+                            probability = 0.0F;
+                        } else {
+                            double sum = 0.0;
+                            double background = 0.0;
+                            for (std::int64_t channel = 0; channel < channels; ++channel) {
+                                const auto index = outputNhwc
+                                    ? pixelIndex * static_cast<std::size_t>(channels) + static_cast<std::size_t>(channel)
+                                    : static_cast<std::size_t>(channel) * outputPlane + pixelIndex;
+                                const float value = std::isfinite(values[index]) ? values[index] : maxLogit;
+                                const double score = std::exp(static_cast<double>(value - maxLogit));
+                                sum += score;
+                                if (channel == 0)
+                                    background = score;
+                            }
+                            probability = sum > 0.0
+                                ? static_cast<float>(1.0 - background / sum) : 0.0F;
+                        }
+                    }
                     destination[x] = probability >= threshold ? 255 : 0;
                 }
             }
