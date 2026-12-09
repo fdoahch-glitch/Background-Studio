@@ -2,12 +2,12 @@ name: Build and test
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/obs-native-plugin-dual-target ]
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +30,25 @@ jobs:
           sudo apt-get install -y cmake ninja-build build-essential \
             libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
             libxcb-cursor0 libxcb-icccm4-dev libxcb-keysyms1-dev \
-            libxcb-shape0-dev libxcb-xfixes0-dev
+            libxcb-shape0-dev libxcb-xfixes0-dev libobs-dev python3-venv
+
+      - name: Install ONNX Runtime test dependencies (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install onnx==1.17.0
+          mkdir -p .deps
+          curl -L --fail --retry 3 \
+            https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/onnxruntime-linux-x64-1.20.1.tgz \
+            -o /tmp/onnxruntime.tgz
+          tar -xzf /tmp/onnxruntime.tgz -C .deps
+          mv .deps/onnxruntime-linux-x64-1.20.1 .deps/onnxruntime
+          curl -L --fail --retry 3 \
+            "https://huggingface.co/senty-au/selfie_multiclass_256x256-ONNX/resolve/main/onnx/model.onnx?download=true" \
+            -o .deps/selfie_multiclass_256x256.onnx
+          echo "35ec1ecd9ee7f85073c99c00020b7f6751b69506eeacf683bc8665f6117f85b0  .deps/selfie_multiclass_256x256.onnx" | sha256sum --check
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -42,23 +60,115 @@ jobs:
           modules: qtmultimedia
           cache: true
 
+      - name: Prepare native OBS SDK (Windows x64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .deps | Out-Null
+          git clone --depth 1 https://github.com/obsproject/obs-plugintemplate .deps/obs-plugintemplate
+          cmake -S .deps/obs-plugintemplate -B .deps/obs-plugintemplate/build -G "Visual Studio 17 2022" -A x64
+          cmake --build .deps/obs-plugintemplate/build --config Release
+
+      - name: Set up Python (Windows ONNX model fixture)
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install ONNX Runtime test dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install onnx==1.17.0
+          Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/onnxruntime-win-x64-1.20.1.zip" -OutFile "$env:TEMP/onnxruntime.zip"
+          Expand-Archive -Path "$env:TEMP/onnxruntime.zip" -DestinationPath .deps
+          Move-Item .deps/onnxruntime-win-x64-1.20.1 .deps/onnxruntime
+          Invoke-WebRequest -Uri "https://huggingface.co/senty-au/selfie_multiclass_256x256-ONNX/resolve/main/onnx/model.onnx?download=true" -OutFile ".deps/selfie_multiclass_256x256.onnx"
+          $expected = "35ec1ecd9ee7f85073c99c00020b7f6751b69506eeacf683bc8665f6117f85b0"
+          $actual = (Get-FileHash ".deps/selfie_multiclass_256x256.onnx" -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "Selfie ONNX model checksum mismatch: $actual" }
+          "$PWD/.deps/onnxruntime/lib" >> $env:GITHUB_PATH
+
       - name: Configure Linux
         if: runner.os == 'Linux'
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+        run: >-
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=ON
+          -DAI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN=ON
+          -DAI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=ON
+          -DONNXRUNTIME_ROOT="$PWD/.deps/onnxruntime"
+          -DPython3_EXECUTABLE="$PWD/.venv/bin/python"
+          -DAIBG_PERSON_MODEL="$PWD/.deps/selfie_multiclass_256x256.onnx"
 
       - name: Configure Windows
         if: runner.os == 'Windows'
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DBUILD_TESTING=ON `
+            -DAI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN=ON `
+            -DAI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=ON `
+            -DONNXRUNTIME_ROOT="$PWD/.deps/onnxruntime" `
+            -DAIBG_PERSON_MODEL="$PWD/.deps/selfie_multiclass_256x256.onnx" `
+            -DOBS_SDK_ROOT="$PWD/.deps/obs-plugintemplate/.deps" `
+            -DOBS_PLUGIN_INSTALL_DIR="$PWD/build/obs-plugin/ai-background-studio"
 
       - name: Build
         run: cmake --build build --config Release
 
-      - name: Test
-        run: ctest --test-dir build --build-config Release --output-on-failure
+      - name: Package native OBS plugin (Windows x64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake --install build --config Release
+          $pluginRoot = Join-Path $PWD "build/obs-plugin/ai-background-studio"
+          $module = Join-Path $pluginRoot "bin/64bit/ai-background-studio.dll"
+          $locale = Join-Path $pluginRoot "data/locale/en-US.ini"
+          if (!(Test-Path $module)) { throw "OBS module was not installed: $module" }
+          if (!(Test-Path $locale)) { throw "OBS locale was not installed: $locale" }
+          Get-ChildItem -Path $pluginRoot -Recurse | Select-Object FullName, Length
+
+      - name: Upload native OBS plugin artifact
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: background-studio-obs-windows-x64
+          path: build/obs-plugin/ai-background-studio
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Stage ONNX Runtime DLLs beside Windows executables
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $runtimeDir = Join-Path $PWD ".deps/onnxruntime/lib"
+          $targetDir = Join-Path $PWD "build/Release"
+          Get-ChildItem -Path $runtimeDir -Filter "*.dll" | ForEach-Object {
+            Copy-Item $_.FullName $targetDir -Force
+          }
+          Get-ChildItem -Path $targetDir -Filter "onnxruntime*.dll" | Select-Object Name, Length
+
+      - name: Test (Linux)
+        if: runner.os == 'Linux'
+        run: ctest --test-dir build --build-config Release --output-on-failure --verbose
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/.deps/onnxruntime/lib
+
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$(Join-Path $PWD '.deps/onnxruntime/lib');$env:PATH"
+          ctest --test-dir build --build-config Release --output-on-failure --verbose
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Runtime smoke test (Linux)
         if: runner.os == 'Linux'
         shell: bash
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/.deps/onnxruntime/lib
         run: |
           set +e
           QT_QPA_PLATFORM=offscreen timeout --signal=TERM 8s ./build/ai-background-studio > app-smoke.log 2>&1
@@ -78,6 +188,7 @@ jobs:
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
+          $env:PATH = "$(Join-Path $PWD '.deps/onnxruntime/lib');$env:PATH"
           $stdout = Join-Path $PWD "app-smoke.out"
           $stderr = Join-Path $PWD "app-smoke.err"
           $exe = Join-Path $PWD "build/Release/ai-background-studio.exe"

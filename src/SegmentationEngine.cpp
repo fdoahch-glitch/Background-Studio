@@ -1,87 +1,145 @@
 #include "SegmentationEngine.h"
+
 #include <QFileInfo>
 #include <algorithm>
 #include <cmath>
-#ifdef AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME
-#include <onnxruntime_cxx_api.h>
-#include <QFile>
-#include <array>
-#include <vector>
 #include <string>
+
+#ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
+#include "core/OnnxSegmentationEngine.h"
 #endif
-bool isUsableSegmentationModel(const QString &path, QString *reason) {
- const QFileInfo f(path);
- if (!f.exists() || !f.isFile()) { if(reason)*reason="No se encontró el archivo del modelo ONNX."; return false; }
- if (!f.isReadable() || f.size()<1024) { if(reason)*reason="El modelo está vacío o no se puede leer."; return false; }
- if (f.suffix().compare("onnx",Qt::CaseInsensitive)!=0) { if(reason)*reason="El modelo debe tener extensión .onnx."; return false; }
- if(reason)reason->clear(); return true;
+
+bool isUsableSegmentationModel(const QString &path, QString *reason)
+{
+    const QFileInfo file(path);
+    if (!file.exists() || !file.isFile()) {
+        if (reason) *reason = "No se encontró el archivo del modelo ONNX.";
+        return false;
+    }
+    if (!file.isReadable() || file.size() < 1024) {
+        if (reason) *reason = "El modelo está vacío o no se puede leer.";
+        return false;
+    }
+    if (file.suffix().compare("onnx", Qt::CaseInsensitive) != 0) {
+        if (reason) *reason = "El modelo debe tener extensión .onnx.";
+        return false;
+    }
+    if (reason) reason->clear();
+    return true;
 }
-QImage makeSegmentationMask(const float *v,int w,int h,float threshold) {
- if(!v||w<=0||h<=0||w>8192||h>8192)return {};
- QImage mask(w,h,QImage::Format_Grayscale8); if(mask.isNull())return {};
- const float cut=std::clamp(threshold,0.0f,1.0f);
- for(int y=0;y<h;++y){uchar *line=mask.scanLine(y);for(int x=0;x<w;++x){
-  float p=v[static_cast<size_t>(y)*static_cast<size_t>(w)+static_cast<size_t>(x)];
-  if(!std::isfinite(p))p=0;
-  if(p<0||p>1)p=1.0f/(1.0f+std::exp(-std::clamp(p,-16.0f,16.0f)));
-  line[x]=p>=cut?255:0;
- }} return mask;
+
+QImage makeSegmentationMask(const float *values, int width, int height, float threshold)
+{
+    if (!values || width <= 0 || height <= 0 || width > 8192 || height > 8192)
+        return {};
+
+    QImage mask(width, height, QImage::Format_Grayscale8);
+    if (mask.isNull())
+        return {};
+
+    const float cutoff = std::clamp(threshold, 0.0F, 1.0F);
+    for (int y = 0; y < height; ++y) {
+        uchar *line = mask.scanLine(y);
+        for (int x = 0; x < width; ++x) {
+            float probability = values[static_cast<std::size_t>(y) *
+                                       static_cast<std::size_t>(width) +
+                                       static_cast<std::size_t>(x)];
+            if (!std::isfinite(probability))
+                probability = 0.0F;
+            if (probability < 0.0F || probability > 1.0F)
+                probability = 1.0F / (1.0F + std::exp(-std::clamp(probability, -16.0F, 16.0F)));
+            line[x] = probability >= cutoff ? 255 : 0;
+        }
+    }
+    return mask;
 }
-#ifdef AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME
+
+#ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
 namespace {
-class OnnxEngine final:public SegmentationEngine {
- Ort::Env m_env{ORT_LOGGING_LEVEL_WARNING,"AIBackgroundStudio"};
- std::unique_ptr<Ort::Session> m_session;
- std::string m_input,m_output;
+class QtOnnxAdapter final : public SegmentationEngine {
+    std::unique_ptr<aibg::core::ISegmentationEngine> engine_ =
+        aibg::core::createOnnxSegmentationEngine();
+
 public:
- bool loadModel(const QString &path,QString *error) override {
-  QString why;if(!isUsableSegmentationModel(path,&why)){if(error)*error=why;return false;}
-  try {
-   Ort::SessionOptions opt;opt.SetIntraOpNumThreads(2);opt.SetInterOpNumThreads(1);
-   opt.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-   #ifdef _WIN32
-   const std::wstring nativePath=path.toStdWString();
-   m_session=std::make_unique<Ort::Session>(m_env,nativePath.c_str(),opt);
-#else
-   const QByteArray nativePath=QFile::encodeName(path);
-   m_session=std::make_unique<Ort::Session>(m_env,nativePath.constData(),opt);
-#endif
-   if(m_session->GetInputCount()!=1||m_session->GetOutputCount()<1){m_session.reset();if(error)*error="Se requiere una entrada y al menos una salida.";return false;}
-   Ort::AllocatorWithDefaultOptions a;
-   auto in=m_session->GetInputNameAllocated(0,a);auto out=m_session->GetOutputNameAllocated(0,a);
-   m_input=in.get();m_output=out.get();if(error)error->clear();return true;
-  }catch(const std::exception&e){m_session.reset();if(error)*error=QString::fromUtf8(e.what());return false;}
- }
- QImage segment(const QImage &src,float threshold,QString *error) override {
-  if(!m_session||src.isNull()){if(error)*error="Motor no cargado o frame vacío.";return {};}
-  try {
-   constexpr int n=256;QImage im=src.convertToFormat(QImage::Format_RGB888).scaled(n,n,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
-   std::vector<float> data(3*n*n);
-   for(int y=0;y<n;++y){const uchar*r=im.constScanLine(y);for(int x=0;x<n;++x){size_t i=size_t(y*n+x);data[i]=r[x*3]/255.f;data[n*n+i]=r[x*3+1]/255.f;data[2*n*n+i]=r[x*3+2]/255.f;}}
-   const std::array<int64_t,4> dims{1,3,n,n};auto mem=Ort::MemoryInfo::CreateCpu(OrtArenaAllocator,OrtMemTypeDefault);
-   auto tensor=Ort::Value::CreateTensor<float>(mem,data.data(),data.size(),dims.data(),dims.size());
-   const char* ins[]={m_input.c_str()};const char* outs[]={m_output.c_str()};
-   auto result=m_session->Run(Ort::RunOptions{nullptr},ins,&tensor,1,outs,1);
-   if(result.empty()||!result[0].IsTensor()){if(error)*error="Salida ONNX no válida.";return {};}
-   auto info=result[0].GetTensorTypeAndShapeInfo();
-   if(info.GetElementType()!=ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT){if(error)*error="El modelo debe entregar una máscara float.";return {};}\n   auto shape=info.GetShape();
-   if(shape.size()<2){if(error)*error="La salida no contiene dimensiones de máscara.";return {};}
-   int h=int(shape[shape.size()-2]),w=int(shape.back());
-   if(w<=0||h<=0||w>8192||h>8192||info.GetElementCount()<size_t(w)*size_t(h)){if(error)*error="Dimensiones de máscara no compatibles.";return {};}
-   QImage mask=makeSegmentationMask(result[0].GetTensorData<float>(),w,h,threshold);
-   if(error)error->clear();return mask.scaled(src.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
-  }catch(const std::exception&e){if(error)*error=QString::fromUtf8(e.what());return {};}
- }
- QString backendName()const override{return "ONNX Runtime CPU";}
+    bool loadModel(const QString &path, QString *error) override
+    {
+        QString reason;
+        if (!isUsableSegmentationModel(path, &reason)) {
+            if (error) *error = reason;
+            return false;
+        }
+        const QByteArray utf8Path = path.toUtf8();
+        std::string message;
+        const bool loaded = engine_->loadModel(
+            std::string_view(utf8Path.constData(), static_cast<std::size_t>(utf8Path.size())),
+            message);
+        if (error) *error = QString::fromUtf8(message.c_str());
+        return loaded;
+    }
+
+    QImage segment(const QImage &source, float threshold, QString *error) override
+    {
+        if (source.isNull()) {
+            if (error) *error = "El fotograma está vacío.";
+            return {};
+        }
+        const QImage rgb = source.convertToFormat(QImage::Format_RGB888);
+        QImage mask(source.size(), QImage::Format_Grayscale8);
+        if (rgb.isNull() || mask.isNull()) {
+            if (error) *error = "No se pudo reservar memoria para la máscara.";
+            return {};
+        }
+
+        const aibg::core::ConstImageView frame{
+            rgb.constBits(), static_cast<std::uint32_t>(rgb.width()),
+            static_cast<std::uint32_t>(rgb.height()),
+            static_cast<std::size_t>(rgb.bytesPerLine()),
+            aibg::core::PixelFormat::RGB8
+        };
+        const aibg::core::MutableImageView output{
+            mask.bits(), static_cast<std::uint32_t>(mask.width()),
+            static_cast<std::uint32_t>(mask.height()),
+            static_cast<std::size_t>(mask.bytesPerLine()),
+            aibg::core::PixelFormat::Gray8
+        };
+        std::string message;
+        const bool ok = engine_->segment(frame, {threshold}, output, message);
+        if (error) *error = QString::fromUtf8(message.c_str());
+        return ok ? mask : QImage{};
+    }
+
+    QString backendName() const override
+    {
+        return QString::fromUtf8(engine_->backendName().data(),
+                                 static_cast<qsizetype>(engine_->backendName().size()));
+    }
 };
 }
-std::unique_ptr<SegmentationEngine> createSegmentationEngine(){return std::make_unique<OnnxEngine>();}
+
+std::unique_ptr<SegmentationEngine> createSegmentationEngine()
+{
+    return std::make_unique<QtOnnxAdapter>();
+}
 #else
-namespace { class UnavailableEngine final:public SegmentationEngine {
+namespace {
+class UnavailableEngine final : public SegmentationEngine {
 public:
- bool loadModel(const QString&,QString*e)override{if(e)*e="Esta compilación no incluye ONNX Runtime. Activa AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME.";return false;}
- QImage segment(const QImage&,float,QString*e)override{if(e)*e="ONNX Runtime no disponible.";return {};}
- QString backendName()const override{return "No instalado";}
-};}
-std::unique_ptr<SegmentationEngine> createSegmentationEngine(){return std::make_unique<UnavailableEngine>();}
+    bool loadModel(const QString &, QString *error) override
+    {
+        if (error) *error = "Esta compilación no incluye ONNX Runtime. Activa AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME.";
+        return false;
+    }
+    QImage segment(const QImage &, float, QString *error) override
+    {
+        if (error) *error = "ONNX Runtime no disponible.";
+        return {};
+    }
+    QString backendName() const override { return "No instalado"; }
+};
+}
+
+std::unique_ptr<SegmentationEngine> createSegmentationEngine()
+{
+    return std::make_unique<UnavailableEngine>();
+}
 #endif

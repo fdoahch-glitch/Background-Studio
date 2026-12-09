@@ -4,7 +4,7 @@
 
 class QPainter;
 
-class CompositedPreview final : public QQuickPaintedItem
+class CompositedPreview : public QQuickPaintedItem
 {
     Q_OBJECT
 public:
