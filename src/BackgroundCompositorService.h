@@ -42,6 +42,7 @@ private:
     std::optional<QImage> m_mask;
     std::optional<QVideoFrame> m_videoFrame;
     QImage m_backgroundImage;
+    QString m_pendingImagePath;
     BackgroundCompositor::Settings m_settings;
     std::thread m_worker;
     std::atomic_bool m_stopping{false};
