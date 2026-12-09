@@ -64,3 +64,5 @@ Estado actual: **6/6 implementadas; verificación de compilación y ejecución p
 - 2026-12-08: C6 implementada en Main.qml, main.cpp, CompositedPreview.h/.cpp y BackgroundCompositorService.h/.cpp: controles, diálogos de selección y vista previa.
 - 2026-12-08: añadidas pruebas unitarias de máscara, alfa, escalado, imagen, vídeo, desenfoque y límite de memoria en tests/background_compositor_test.cpp; registradas en CMake.
 - 2026-12-08: actualizadas README.md y docs/ARCHITECTURE.md. Pendiente compilar y ejecutar CTest en Windows y Linux; no se ha ejecutado GitHub Actions ni se ha medido rendimiento con cámara/modelo reales.
+
+- 2026-12-08: revisión estática adicional: diálogos y reproductor quedaron dentro del ApplicationWindow (un único objeto raíz), controles laterales dentro de ScrollView, vista previa conserva relación de aspecto e imagen estática se decodifica en el worker. La compilación aún no se ha ejecutado porque el entorno de trabajo no dispone de Qt 6; no se disparan workflows.
