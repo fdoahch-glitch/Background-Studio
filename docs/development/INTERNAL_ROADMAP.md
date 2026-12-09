@@ -66,3 +66,38 @@ Estado actual: **6/6 implementadas; verificación de compilación y ejecución p
 - 2026-12-08: actualizadas README.md y docs/ARCHITECTURE.md. Pendiente compilar y ejecutar CTest en Windows y Linux; no se ha ejecutado GitHub Actions ni se ha medido rendimiento con cámara/modelo reales.
 
 - 2026-12-08: revisión estática adicional: diálogos y reproductor quedaron dentro del ApplicationWindow (un único objeto raíz), controles laterales dentro de ScrollView, vista previa conserva relación de aspecto e imagen estática se decodifica en el worker. La compilación aún no se ha ejecutado porque el entorno de trabajo no dispone de Qt 6; no se disparan workflows.
+
+
+## Hito D — Recuperación de compilación y doble destino (en desarrollo)
+
+Objetivo: conservar AI Background Studio como aplicación independiente de Windows y añadir un plugin nativo de filtro para OBS Studio. Ambos destinos deben reutilizar el motor de segmentación y las operaciones compartidas siempre que sea técnicamente seguro. La aplicación independiente no se elimina ni se convierte en una dependencia de OBS.
+
+### D0 — Corrección de compilación detectada por CI
+- [ ] D0.1. Corregir la declaración `final` de `CompositedPreview`: Qt QML genera una subclase interna al registrar el tipo, por lo que el tipo registrado no puede ser `final`.
+- [ ] D0.2. Recompilar aplicación y ejecutar CTest en Windows y Linux; registrar resultados reales.
+
+Diagnóstico CI del commit main `99954101e65d9125a5cbcc55c94ac91696f996ff`: Windows y Linux fallan en `src/main.cpp` al registrar `CompositedPreview` con `qmlRegisterType`, debido a que la clase está declarada `final`. La configuración CMake termina correctamente en ambos sistemas. No se ha validado aún el build completo ni los tests.
+
+### Hito E — Plugin nativo OBS (seis etapas)
+
+- [ ] E1. Revisar la API oficial de libobs, ABI, ciclo de vida de módulos, filtros de vídeo y compatibilidad de versiones OBS para Windows.
+- [ ] E2. Definir una frontera de motor reutilizable que no obligue al plugin OBS a cargar Qt/QML ni a depender de la aplicación independiente.
+- [ ] E3. Crear el módulo nativo OBS y registrar un filtro de vídeo con propiedades, configuración y ciclo de vida válidos.
+- [ ] E4. Adaptar la entrada de fotogramas OBS al motor de segmentación y devolver el vídeo compuesto conservando formato, timestamps y sincronización.
+- [ ] E5. Añadir configuración del filtro: modelo ONNX, umbral, calidad/rendimiento, fondo transparente/imagen/vídeo/desenfoque y estado.
+- [ ] E6. Configurar compilación Windows x64 contra el SDK/libobs de OBS, empaquetado instalable en la ruta de plugins, pruebas de carga en OBS y documentación de instalación.
+
+Criterios de aceptación del Hito E:
+- El artefacto es un módulo nativo OBS cargable, no una aplicación externa ni una cámara virtual simulada.
+- OBS reconoce el filtro en una fuente de vídeo y puede activarlo/desactivarlo sin bloquear la interfaz.
+- El filtro conserva el motor y la aplicación independiente; no se duplican implementaciones de IA innecesariamente.
+- La configuración del filtro persiste y se libera correctamente al cerrar o quitar la fuente.
+- Se valida en una instalación real de OBS para Windows x64. Un build del módulo por sí solo no se presentará como prueba de funcionamiento en OBS.
+
+### Regla de doble destino
+- `AI_BACKGROUND_STUDIO_BUILD_APP=ON`: compila la aplicación Qt independiente (destino existente).
+- `AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN=ON`: compila el módulo OBS nativo (nuevo destino, opcional y aislado).
+- Los destinos se pueden compilar por separado o juntos; desactivar uno no debe eliminar archivos ni romper el otro.
+- No introducir Qt/QML como dependencia obligatoria de libobs.
+- No borrar, renombrar ni simplificar funcionalidades actuales de la aplicación.
+
