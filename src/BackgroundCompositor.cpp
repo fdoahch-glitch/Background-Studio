@@ -74,10 +74,6 @@ QImage BackgroundCompositor::blurImage(const QImage &image, int radius)
     if (image.isNull()) return {};
     const int r = clampRadius(radius);
     if (r == 0) return image.convertToFormat(QImage::Format_RGBA8888);
-    // Downsample before the separable blur to keep the cost bounded for webcam frames.
-    const QSize reduced(std::max(1, image.width() / 3), std::max(1, image.height() / 3));
-    QImage small = image.scaled(reduced, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
-                       .convertToFormat(QImage::Format_Grayscale8);
     // Blur each RGB channel independently.
     QImage rgb = image.convertToFormat(QImage::Format_RGB888);
     QImage out(rgb.size(), QImage::Format_RGB888);
@@ -97,7 +93,6 @@ QImage BackgroundCompositor::blurImage(const QImage &image, int radius)
             for (int x = 0; x < out.width(); ++x) dst[x * 3 + channel] = src[x];
         }
     }
-    Q_UNUSED(small);
     return out.convertToFormat(QImage::Format_RGBA8888);
 }
 
@@ -139,11 +134,6 @@ QImage BackgroundCompositor::compose(const QImage &foreground, const QImage &mas
 
     QImage back;
     if (settings.mode == Mode::Blur) {
-        QImage source = foreground;
-        for (int y = 0; y < source.height(); ++y) {
-            uchar *pixels = source.scanLine(y);
-            Q_UNUSED(pixels);
-        }
         back = blurImage(foreground, settings.blurRadius);
     } else {
         if (background.isNull()) {
