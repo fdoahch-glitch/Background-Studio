@@ -5,6 +5,22 @@ The repository keeps two separate products:
 - `ai-background-studio`: standalone Qt desktop application.
 - `ai-background-studio-obs`: native libobs video-filter module. It has no Qt/QML dependency.
 
+## Ready-to-install Windows x64 package
+
+The successful GitHub Actions workflow publishes an artifact named `background-studio-obs-windows-x64`. Download it from the latest successful [Build and test workflow run](https://github.com/fdoahch-glitch/Background-Studio/actions). The archive contains the OBS module, ONNX Runtime CPU DLLs, English locale, and the bundled Apache-2.0 MediaPipe Selfie Multiclass model.
+
+1. Create `%APPDATA%\\obs-studio\\plugins\\ai-background-studio`.
+2. Extract the archive contents directly into that folder. The resulting layout must be:
+   - `bin/64bit/ai-background-studio.dll`
+   - `bin/64bit/onnxruntime.dll`
+   - `bin/64bit/onnxruntime_providers_shared.dll`
+   - `data/locale/en-US.ini`
+   - `data/models/selfie_multiclass_256x256.onnx`
+3. Restart OBS Studio.
+4. Add a **Video Capture Device**, open its Filters, add **AI Background Studio (native filter)**, and leave the custom model path empty to use the bundled model. Adjust the threshold and edge softness. Put the replacement background source below the camera source in the scene.
+
+The package is x64 and was compiled against the OBS SDK produced by the official plugin-template dependency build in CI. It is not yet validated against a physical webcam or every installed OBS release; test the camera format and live performance on the target OBS installation.
+
 ## Linux (Ubuntu 24.04)
 
 Install the OBS development package and build tools:
@@ -80,7 +96,7 @@ Current constraints are explicit:
 
 - The raw-frame path currently accepts packed `VIDEO_FORMAT_RGBA` and `VIDEO_FORMAT_BGRA` only. Other formats are passed through unchanged; configure the camera/source to output RGBA or BGRA where that option exists.
 - It is an alpha cutout, not yet an in-filter custom image/video background compositor. Put the desired background on a scene layer below the camera.
-- Inference currently runs synchronously for each eligible frame on the ONNX Runtime CPU provider at the engine's fixed 256×256 input size. No frame skipping, temporal mask smoothing, edge matting, or DirectML acceleration is implemented yet.
+- Inference currently runs synchronously for each eligible frame on the ONNX Runtime CPU provider at the engine's fixed 256×256 input size. No frame skipping, temporal mask smoothing, or DirectML acceleration is implemented yet.
 - Input preprocessing stretches the source frame to a square 256×256 image. Aspect-preserving crop/letterbox and model-specific normalization profiles are not yet configurable.
 - The callback is for asynchronous video sources (typical webcam/capture sources). Synchronous sources do not use this raw async frame callback.
 
