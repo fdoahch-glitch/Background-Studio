@@ -102,7 +102,7 @@ void BackgroundCompositorService::workerLoop()
             mask = *m_mask; m_mask.reset();
             settings = m_settings;
             background = m_backgroundImage;
-            if (m_videoFrame.has_value()) { videoFrame = *m_videoFrame; m_videoFrame.reset(); }
+            if (m_videoFrame.has_value()) videoFrame = *m_videoFrame;
         }
         const QImage foreground = frame.toImage();
         if (foreground.isNull()) continue;
