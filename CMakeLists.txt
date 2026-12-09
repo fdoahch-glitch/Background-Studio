@@ -30,7 +30,12 @@ if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
 endif()
 option(AI_BACKGROUND_STUDIO_BUILD_APP "Build the standalone Qt desktop application" ON)
 option(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN "Build the native OBS Studio filter module" OFF)
+set(OBS_SDK_ROOT "" CACHE PATH "OBS/libobs SDK prefix (or official OBS plugin-template .deps install prefix)")
 set(OBS_PLUGIN_INSTALL_DIR "" CACHE PATH "OBS plugin bundle root, e.g. $ENV{APPDATA}/obs-studio/plugins/ai-background-studio")
+
+if(OBS_SDK_ROOT)
+    list(PREPEND CMAKE_PREFIX_PATH "${OBS_SDK_ROOT}")
+endif()
 
 if(AI_BACKGROUND_STUDIO_BUILD_APP)
     set(CMAKE_AUTOMOC ON)
