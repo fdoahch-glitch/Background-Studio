@@ -293,8 +293,14 @@ ApplicationWindow {
         }
         Rectangle {
             Layout.preferredWidth: 260; Layout.fillHeight: true; radius: 12; color: window.panelColor; border.color: window.borderColor
-            ColumnLayout {
-                anchors.fill: parent; anchors.margins: 14; spacing: 12
+            ScrollView {
+                anchors.fill: parent
+                clip: true
+                padding: 14
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                ColumnLayout {
+                    width: parent.width
+                    spacing: 12
                 Label { text: "DISPOSITIVO Y CAPTURA"; color: window.mutedText; font.pixelSize: 10; font.bold: true }
                 Label { text: "Cámara conectada"; color: "#f0f3f8"; font.pixelSize: 13; font.bold: true }
                 ComboBox {
@@ -372,6 +378,7 @@ ApplicationWindow {
                 Label { Layout.fillWidth: true; text: compositorService.status; color: "#9fc4ff"; font.pixelSize: 9; wrapMode: Text.WordWrap }
                 Item { Layout.fillHeight: true }
                 Button { Layout.fillWidth: true; text: "Volver a detectar cámaras"; onClicked: window.refreshCameras() }
+                }
             }
         }
     }
