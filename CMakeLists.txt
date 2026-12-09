@@ -140,6 +140,17 @@ if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME AND WIN32)
     endif()
 endif()
 
+if(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN AND OBS_PLUGIN_INSTALL_DIR
+   AND AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME AND AIBG_PERSON_MODEL)
+    if(NOT EXISTS "${AIBG_PERSON_MODEL}")
+        message(FATAL_ERROR "AIBG_PERSON_MODEL does not exist: ${AIBG_PERSON_MODEL}")
+    endif()
+    install(FILES "${AIBG_PERSON_MODEL}"
+        DESTINATION "${OBS_PLUGIN_INSTALL_DIR}/data/models"
+        RENAME "selfie_multiclass_256x256.onnx"
+    )
+endif()
+
 if(BUILD_TESTING)
     add_executable(core-frame-contract-tests tests/core_frame_contract_test.cpp)
     target_include_directories(core-frame-contract-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
