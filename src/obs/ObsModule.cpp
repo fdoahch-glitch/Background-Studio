@@ -2,8 +2,11 @@
 #include <obs.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
 #include "core/OnnxSegmentationEngine.h"
@@ -14,14 +17,16 @@ OBS_MODULE_USE_DEFAULT_LOCALE("ai-background-studio", "en-US")
 
 namespace {
 constexpr const char *kFilterId = "ai_background_studio_filter";
+constexpr std::uint64_t kMaxFramePixels = 16ULL * 1024ULL * 1024ULL;
 
 struct FilterState {
     obs_source_t *context = nullptr;
     char *modelPath = nullptr;
-    double threshold = 0.5;
+    std::atomic<double> threshold{0.5};
+    std::atomic<bool> warnedUnsupportedFormat{false};
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
     std::unique_ptr<aibg::core::ISegmentationEngine> engine;
-    bool modelLoaded = false;
+    std::atomic<bool> modelLoaded{false};
 #endif
 };
 
@@ -34,17 +39,20 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
 {
     auto *state = new FilterState{};
     state->context = source;
-    state->threshold = obs_data_get_double(settings, "threshold");
-    if (state->threshold <= 0.0 || state->threshold > 1.0)
-        state->threshold = 0.5;
+    double threshold = obs_data_get_double(settings, "threshold");
+    if (threshold <= 0.0 || threshold > 1.0)
+        threshold = 0.5;
+    state->threshold.store(threshold, std::memory_order_relaxed);
+
     const char *path = obs_data_get_string(settings, "model_path");
     state->modelPath = bstrdup(path ? path : "");
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
     state->engine = aibg::core::createOnnxSegmentationEngine();
     if (path && path[0]) {
         std::string error;
-        state->modelLoaded = state->engine->loadModel(path, error);
-        if (!state->modelLoaded)
+        const bool loaded = state->engine->loadModel(path, error);
+        state->modelLoaded.store(loaded, std::memory_order_release);
+        if (!loaded)
             blog(LOG_WARNING, "[AI Background Studio] ONNX model load failed: %s", error.c_str());
     }
 #endif
@@ -57,19 +65,22 @@ void filterUpdate(void *data, obs_data_t *settings)
     if (!state)
         return;
 
-    state->threshold = std::clamp(obs_data_get_double(settings, "threshold"), 0.05, 0.95);
+    state->threshold.store(
+        std::clamp(obs_data_get_double(settings, "threshold"), 0.05, 0.95),
+        std::memory_order_relaxed);
     const char *path = obs_data_get_string(settings, "model_path");
     bfree(state->modelPath);
     state->modelPath = bstrdup(path ? path : "");
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
-    state->modelLoaded = false;
+    state->modelLoaded.store(false, std::memory_order_release);
     if (state->engine) {
         std::string error;
-        state->modelLoaded = state->engine->loadModel(path ? path : "", error);
-        if (path && path[0] && !state->modelLoaded)
+        const bool loaded = state->engine->loadModel(path ? path : "", error);
+        state->modelLoaded.store(loaded, std::memory_order_release);
+        if (path && path[0] && !loaded)
             blog(LOG_WARNING, "[AI Background Studio] ONNX model load failed: %s", error.c_str());
-        else if (state->modelLoaded)
-            blog(LOG_INFO, "[AI Background Studio] ONNX model loaded; inference backend ready.");
+        else if (loaded)
+            blog(LOG_INFO, "[AI Background Studio] ONNX model loaded; live frame inference enabled.");
     }
 #endif
 }
@@ -102,16 +113,80 @@ obs_properties_t *filterProperties(void *)
     return properties;
 }
 
+// OBS calls filter_video for asynchronous video filters. Process only packed
+// RGBA/BGRA frames: other camera formats are returned untouched rather than
+// risking corruption. The segmentation mask is written to the frame alpha
+// channel, so the OBS scene below the camera becomes the replacement backdrop.
+obs_source_frame *filterVideo(void *data, obs_source_frame *frame)
+{
+    auto *state = static_cast<FilterState *>(data);
+    if (!state || !frame || !frame->data[0])
+        return frame;
+
+#ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
+    if (!state->engine || !state->modelLoaded.load(std::memory_order_acquire))
+        return frame;
+
+    aibg::core::PixelFormat pixelFormat;
+    switch (frame->format) {
+    case VIDEO_FORMAT_RGBA:
+        pixelFormat = aibg::core::PixelFormat::RGBA8;
+        break;
+    case VIDEO_FORMAT_BGRA:
+        pixelFormat = aibg::core::PixelFormat::BGRA8;
+        break;
+    default:
+        if (!state->warnedUnsupportedFormat.exchange(true, std::memory_order_relaxed))
+            blog(LOG_WARNING, "[AI Background Studio] This source format is not supported yet; use RGBA or BGRA.");
+        return frame;
+    }
+
+    if (frame->width == 0 || frame->height == 0 ||
+        static_cast<std::uint64_t>(frame->width) * frame->height > kMaxFramePixels ||
+        frame->linesize[0] < frame->width * 4U)
+        return frame;
+
+    try {
+        const std::size_t pixelCount =
+            static_cast<std::size_t>(frame->width) * frame->height;
+        std::vector<std::uint8_t> mask(pixelCount);
+        const aibg::core::ConstImageView input{
+            frame->data[0], frame->width, frame->height, frame->linesize[0], pixelFormat
+        };
+        const aibg::core::MutableImageView output{
+            mask.data(), frame->width, frame->height, frame->width,
+            aibg::core::PixelFormat::Gray8
+        };
+        const aibg::core::SegmentationOptions options{
+            static_cast<float>(state->threshold.load(std::memory_order_relaxed))
+        };
+        std::string error;
+        if (!state->engine->segment(input, options, output, error)) {
+            blog(LOG_WARNING, "[AI Background Studio] Frame segmentation failed: %s", error.c_str());
+            return frame;
+        }
+
+        for (std::uint32_t y = 0; y < frame->height; ++y) {
+            auto *row = frame->data[0] + static_cast<std::size_t>(y) * frame->linesize[0];
+            const auto *maskRow = mask.data() + static_cast<std::size_t>(y) * frame->width;
+            for (std::uint32_t x = 0; x < frame->width; ++x)
+                row[static_cast<std::size_t>(x) * 4U + 3U] = maskRow[x];
+        }
+    } catch (const std::exception &exception) {
+        blog(LOG_WARNING, "[AI Background Studio] Could not process frame: %s", exception.what());
+    }
+#else
+    (void)frame;
+#endif
+    return frame;
+}
+
 void filterRender(void *data, gs_effect_t *)
 {
     auto *state = static_cast<FilterState *>(data);
-    if (!state || !state->context) {
+    if (!state || !state->context)
         return;
-    }
 
-    // Native OBS filter lifecycle and rendering path are active. The filter
-    // intentionally passes the frame through until the shared segmentation
-    // engine and GPU compositing shader are connected in the next milestone.
     if (!obs_source_process_filter_begin(state->context, GS_RGBA,
                                          OBS_ALLOW_DIRECT_RENDERING))
         return;
@@ -135,6 +210,7 @@ bool obs_module_load(void)
     filterInfo.get_defaults = filterDefaults;
     filterInfo.get_properties = filterProperties;
     filterInfo.video_render = filterRender;
+    filterInfo.filter_video = filterVideo;
 
     obs_register_source(&filterInfo);
     blog(LOG_INFO, "[AI Background Studio] Native OBS video filter registered.");
