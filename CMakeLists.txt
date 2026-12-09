@@ -79,6 +79,7 @@ if(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN)
     add_library(ai-background-studio-obs MODULE
         src/obs/ObsModule.cpp
     )
+    target_include_directories(ai-background-studio-obs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     set_target_properties(ai-background-studio-obs PROPERTIES
         PREFIX ""
         OUTPUT_NAME "ai-background-studio"
