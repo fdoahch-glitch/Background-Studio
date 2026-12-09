@@ -116,6 +116,30 @@ if(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN)
     endif()
 endif()
 
+if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME AND WIN32)
+    find_file(ONNXRUNTIME_RUNTIME_LIBRARY NAMES onnxruntime.dll
+        HINTS "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/bin"
+        REQUIRED
+    )
+    find_file(ONNXRUNTIME_SHARED_PROVIDER NAMES onnxruntime_providers_shared.dll
+        HINTS "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/bin"
+    )
+    if(AI_BACKGROUND_STUDIO_BUILD_APP)
+        install(FILES "${ONNXRUNTIME_RUNTIME_LIBRARY}" DESTINATION bin)
+        if(ONNXRUNTIME_SHARED_PROVIDER)
+            install(FILES "${ONNXRUNTIME_SHARED_PROVIDER}" DESTINATION bin)
+        endif()
+    endif()
+    if(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN AND OBS_PLUGIN_INSTALL_DIR)
+        install(FILES "${ONNXRUNTIME_RUNTIME_LIBRARY}"
+            DESTINATION "${OBS_PLUGIN_INSTALL_DIR}/bin/64bit")
+        if(ONNXRUNTIME_SHARED_PROVIDER)
+            install(FILES "${ONNXRUNTIME_SHARED_PROVIDER}"
+                DESTINATION "${OBS_PLUGIN_INSTALL_DIR}/bin/64bit")
+        endif()
+    endif()
+endif()
+
 if(BUILD_TESTING)
     add_executable(core-frame-contract-tests tests/core_frame_contract_test.cpp)
     target_include_directories(core-frame-contract-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
