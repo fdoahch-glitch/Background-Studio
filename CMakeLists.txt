@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME "Build the shared ONNX Runtime CPU segmentation provider" OFF)
 set(ONNXRUNTIME_ROOT "" CACHE PATH "ONNX Runtime SDK root directory")
+set(AIBG_PERSON_MODEL "" CACHE FILEPATH "Optional real ONNX person-segmentation model used by integration tests")
 
 if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
     find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h
@@ -148,6 +149,22 @@ if(BUILD_TESTING)
         add_dependencies(onnx-segmentation-engine-tests aibg-test-model)
         add_test(NAME onnx-segmentation-engine-tests
             COMMAND onnx-segmentation-engine-tests "${AIBG_TEST_MODEL}")
+
+        if(AIBG_PERSON_MODEL)
+            if(NOT EXISTS "${AIBG_PERSON_MODEL}")
+                message(FATAL_ERROR "AIBG_PERSON_MODEL does not exist: ${AIBG_PERSON_MODEL}")
+            endif()
+            add_executable(onnx-person-model-smoke-tests
+                tests/onnx_person_model_smoke_test.cpp
+            )
+            target_link_libraries(onnx-person-model-smoke-tests PRIVATE aibg-segmentation-core)
+            target_compile_options(onnx-person-model-smoke-tests PRIVATE
+                "$<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>"
+                "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-UNDEBUG>"
+            )
+            add_test(NAME onnx-person-model-smoke-tests
+                COMMAND onnx-person-model-smoke-tests "${AIBG_PERSON_MODEL}")
+        endif()
     endif()
 
     if(AI_BACKGROUND_STUDIO_BUILD_APP)
