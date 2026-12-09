@@ -90,20 +90,6 @@ void filterRender(void *data, gs_effect_t *)
     obs_source_process_filter_end(state->context, effect, 0, 0);
 }
 
-uint32_t filterWidth(void *data)
-{
-    auto *state = static_cast<FilterState *>(data);
-    obs_source_t *parent = state ? obs_filter_get_parent(state->context) : nullptr;
-    return parent ? obs_source_get_base_width(parent) : 0;
-}
-
-uint32_t filterHeight(void *data)
-{
-    auto *state = static_cast<FilterState *>(data);
-    obs_source_t *parent = state ? obs_filter_get_parent(state->context) : nullptr;
-    return parent ? obs_source_get_base_height(parent) : 0;
-}
-
 obs_source_info filterInfo = {};
 } // namespace
 
@@ -119,8 +105,6 @@ bool obs_module_load(void)
     filterInfo.get_defaults = filterDefaults;
     filterInfo.get_properties = filterProperties;
     filterInfo.video_render = filterRender;
-    filterInfo.get_width = filterWidth;
-    filterInfo.get_height = filterHeight;
 
     obs_register_source(&filterInfo);
     blog(LOG_INFO, "[AI Background Studio] Native OBS video filter registered.");
