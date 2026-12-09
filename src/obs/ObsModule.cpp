@@ -38,6 +38,17 @@ const char *filterName(void *)
     return obs_module_text("AIBackgroundStudioFilter");
 }
 
+char *resolveModelPath(const char *configuredPath)
+{
+    if (configuredPath && configuredPath[0])
+        return bstrdup(configuredPath);
+
+    // obs_module_file resolves files relative to this plugin's installed data
+    // directory. The CI/release bundle includes this default Apache-2.0 model.
+    return obs_module_file("models/selfie_multiclass_256x256.onnx");
+}
+
+
 void *filterCreate(obs_data_t *settings, obs_source_t *source)
 {
     auto *state = new FilterState{};
@@ -52,15 +63,19 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
     state->edgeSoftness.store(edgeSoftness, std::memory_order_relaxed);
 
     const char *path = obs_data_get_string(settings, "model_path");
-    state->modelPath = bstrdup(path ? path : "");
+    state->modelPath = resolveModelPath(path);
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
     state->engine = aibg::core::createOnnxSegmentationEngine();
-    if (path && path[0]) {
+    if (state->modelPath && state->modelPath[0]) {
         std::string error;
-        const bool loaded = state->engine->loadModel(path, error);
+        const bool loaded = state->engine->loadModel(state->modelPath, error);
         state->modelLoaded.store(loaded, std::memory_order_release);
         if (!loaded)
             blog(LOG_WARNING, "[AI Background Studio] ONNX model load failed: %s", error.c_str());
+        else
+            blog(LOG_INFO, "[AI Background Studio] Bundled or selected ONNX model loaded.");
+    } else {
+        blog(LOG_WARNING, "[AI Background Studio] No ONNX model path configured and bundled model was not found.");
     }
 #endif
     return state;
@@ -80,14 +95,15 @@ void filterUpdate(void *data, obs_data_t *settings)
         std::memory_order_relaxed);
     const char *path = obs_data_get_string(settings, "model_path");
     bfree(state->modelPath);
-    state->modelPath = bstrdup(path ? path : "");
+    state->modelPath = resolveModelPath(path);
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
     state->modelLoaded.store(false, std::memory_order_release);
     if (state->engine) {
         std::string error;
-        const bool loaded = state->engine->loadModel(path ? path : "", error);
+        const char *resolvedPath = state->modelPath ? state->modelPath : "";
+        const bool loaded = state->engine->loadModel(resolvedPath, error);
         state->modelLoaded.store(loaded, std::memory_order_release);
-        if (path && path[0] && !loaded)
+        if (!loaded && resolvedPath[0])
             blog(LOG_WARNING, "[AI Background Studio] ONNX model load failed: %s", error.c_str());
         else if (loaded)
             blog(LOG_INFO, "[AI Background Studio] ONNX model loaded; live frame inference enabled.");
