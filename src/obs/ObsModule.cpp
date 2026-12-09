@@ -201,20 +201,6 @@ obs_source_frame *filterVideo(void *data, obs_source_frame *frame)
     return frame;
 }
 
-void filterRender(void *data, gs_effect_t *)
-{
-    auto *state = static_cast<FilterState *>(data);
-    if (!state || !state->context)
-        return;
-
-    if (!obs_source_process_filter_begin(state->context, GS_RGBA,
-                                         OBS_ALLOW_DIRECT_RENDERING))
-        return;
-
-    gs_effect_t *effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
-    obs_source_process_filter_end(state->context, effect, 0, 0);
-}
-
 obs_source_info filterInfo = {};
 } // namespace
 
@@ -230,7 +216,6 @@ bool obs_module_load(void)
     filterInfo.update = filterUpdate;
     filterInfo.get_defaults = filterDefaults;
     filterInfo.get_properties = filterProperties;
-    filterInfo.video_render = filterRender;
     filterInfo.filter_video = filterVideo;
 
     obs_register_source(&filterInfo);
