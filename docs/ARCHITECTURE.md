@@ -1,39 +1,37 @@
 # Architecture
 
-## Implemented: camera capture foundation
+## Camera capture foundation
 
-Qt Multimedia provides the cross-platform camera backend. Qt Core's CameraPermission requests and tracks camera access on platforms that require runtime authorization. The QML studio owns device enumeration, selection, camera activation, format selection and live preview. The camera's VideoOutput sink is attached to the C++ FramePipeline.
+Qt Multimedia provides cross-platform camera discovery, permissions, device selection, format selection and live preview. The camera's VideoOutput sink is attached to the C++ FramePipeline.
 
-### Capture data path
+Camera -> Qt Multimedia -> QVideoSink -> FramePipeline -> frameReady(QVideoFrame) -> SegmentationService bounded queue -> inference worker -> maskReady(QImage).
 
-Camera device -> Qt Multimedia camera backend -> QVideoSink -> FramePipeline -> frameReady(QVideoFrame) -> future segmentation worker.
+FramePipeline counts valid frames, estimates observed FPS and records frame dimensions. SegmentationService uses a single-slot latest-frame queue. If inference falls behind, an older pending frame is replaced and counted; capture never waits for model inference and memory use remains bounded.
 
-The FramePipeline counts frames, estimates observed FPS, records frame dimensions and emits each valid frame. The frame callback uses a direct connection so it does not enqueue an unbounded number of frames onto the UI event queue. Downstream consumers must hand work to a bounded worker queue and must not block the capture callback.
+## Segmentation foundation
 
-### Device and format behavior
+- Backend-neutral `SegmentationEngine` contract for loading and inference.
+- Optional ONNX Runtime CPU adapter, enabled explicitly at CMake configuration.
+- Local model validation; no model weights are bundled or downloaded.
+- RGB preprocessing to a 256×256 NCHW tensor and grayscale mask conversion.
+- Worker-thread inference with a single pending frame and stale-frame drop counter.
+- QML controls for model path, loading, enable/disable, threshold and inference counters.
 
-- The default camera is selected automatically when the platform reports one.
-- If no default is marked, the first available camera is selected.
-- The device list is refreshed when Qt Multimedia reports camera hot-plug changes.
-- The UI lists distinct resolutions exposed by the selected camera.
-- The requested FPS is matched against the selected resolution's supported camera formats; when an exact FPS is unavailable, the closest supported format is chosen.
+The ONNX adapter's expected tensor contract and limitations are documented in [SEGMENTATION.md](SEGMENTATION.md). The default build without ONNX Runtime remains functional as a camera studio and reports that segmentation is unavailable.
 
-## Planned modules
+## Device and format behavior
 
-- **Inference:** replaceable model interface, initially ONNX Runtime CPU.
-- **Mask processing:** temporal smoothing, edge refinement and optional morphology.
-- **Compositor:** alpha composition, background image/video, blur and color correction.
-- **Renderer:** GPU path where available, CPU fallback.
-- **Output:** preview, encoded files, virtual camera and OBS plugin/IPC integration.
-- **Settings:** versioned local configuration and device profiles.
+- Selects the operating-system default camera when available, otherwise the first available device.
+- Refreshes the device list on camera hot-plug notifications.
+- Lists supported resolutions and matches requested FPS to an available camera format.
 
 ## Engineering constraints
 
 1. Never block the UI thread with capture, inference or encoding.
-2. Keep frame queues bounded and use explicit back-pressure in downstream workers.
-3. Make pixel format, color space, stride and frame timestamps explicit.
+2. Keep frame queues bounded and apply explicit back-pressure.
+3. Make pixel format, color space, stride and timestamps explicit at processing boundaries.
 4. Keep inference providers replaceable.
 5. Do not require a discrete GPU.
 6. Keep platform-specific camera and virtual-camera code behind interfaces.
 7. Add tests before changing established behavior.
-8. Treat real-device validation separately from CI compilation and unit tests.
+8. Validate physical devices and model performance separately from CI compilation.
