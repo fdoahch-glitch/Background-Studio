@@ -2,7 +2,7 @@ name: Build and test
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/obs-native-plugin-dual-target ]
   pull_request:
   workflow_dispatch:
 
@@ -117,10 +117,30 @@ jobs:
       - name: Build
         run: cmake --build build --config Release
 
-      - name: Test
-        run: ctest --test-dir build --build-config Release --output-on-failure
+      - name: Stage ONNX Runtime DLLs beside Windows executables
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $runtimeDir = Join-Path $PWD ".deps/onnxruntime/lib"
+          $targetDir = Join-Path $PWD "build/Release"
+          Get-ChildItem -Path $runtimeDir -Filter "*.dll" | ForEach-Object {
+            Copy-Item $_.FullName $targetDir -Force
+          }
+          Get-ChildItem -Path $targetDir -Filter "onnxruntime*.dll" | Select-Object Name, Length
+
+      - name: Test (Linux)
+        if: runner.os == 'Linux'
+        run: ctest --test-dir build --build-config Release --output-on-failure --verbose
         env:
           LD_LIBRARY_PATH: ${{ github.workspace }}/.deps/onnxruntime/lib
+
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$(Join-Path $PWD '.deps/onnxruntime/lib');$env:PATH"
+          ctest --test-dir build --build-config Release --output-on-failure --verbose
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Runtime smoke test (Linux)
         if: runner.os == 'Linux'
@@ -146,6 +166,7 @@ jobs:
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
+          $env:PATH = "$(Join-Path $PWD '.deps/onnxruntime/lib');$env:PATH"
           $stdout = Join-Path $PWD "app-smoke.out"
           $stderr = Join-Path $PWD "app-smoke.err"
           $exe = Join-Path $PWD "build/Release/ai-background-studio.exe"
