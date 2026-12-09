@@ -3,6 +3,8 @@ import QtCore
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
+import QtQuick.Dialogs
+import AIBackgroundStudio 1.0
 
 ApplicationWindow {
     id: window
@@ -23,6 +25,35 @@ ApplicationWindow {
     property var availableFrameRates: []
     property string cameraStatus: "Buscando cámaras..."
     property string cameraError: ""
+
+    FileDialog {
+        id: backgroundImageDialog
+        title: "Seleccionar imagen de fondo"
+        nameFilters: ["Imágenes (*.png *.jpg *.jpeg *.webp *.bmp)"]
+        onAccepted: compositorService.setBackgroundImage(selectedFile.toLocalFile())
+    }
+    FileDialog {
+        id: backgroundVideoDialog
+        title: "Seleccionar vídeo de fondo"
+        nameFilters: ["Vídeos (*.mp4 *.mov *.mkv *.webm *.avi)"]
+        onAccepted: {
+            backgroundPlayer.source = selectedFile
+            backgroundPlayer.play()
+            compositorService.setMode("video")
+        }
+    }
+    MediaPlayer {
+        id: backgroundPlayer
+        loops: MediaPlayer.Infinite
+        videoOutput: backgroundVideoOutput
+        audioOutput: null
+    }
+    VideoOutput {
+        id: backgroundVideoOutput
+        width: 2
+        height: 2
+        visible: false
+    }
 
     MediaDevices {
         id: mediaDevices
@@ -156,7 +187,7 @@ ApplicationWindow {
             anchors.fill: parent; anchors.leftMargin: 22; anchors.rightMargin: 22; spacing: 12
             Rectangle { width: 30; height: 30; radius: 9; color: "#263b5c"; Text { anchors.centerIn: parent; text: "AI"; color: "#dce9ff"; font.bold: true } }
             Label { text: "BACKGROUND STUDIO"; color: "#f2f5fa"; font.pixelSize: 14; font.bold: true; font.letterSpacing: 1.1 }
-            Label { text: "CAPTURA 0.2"; color: window.mutedText; font.pixelSize: 11 }
+            Label { text: "ESTUDIO 0.3"; color: window.mutedText; font.pixelSize: 11 }
             Item { Layout.fillWidth: true }
             Rectangle {
                 radius: 10; color: framePipeline.connected ? "#18372c" : "#292f39"
@@ -208,6 +239,11 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true; Layout.fillHeight: true; radius: 14; color: "#080a0e"; border.color: window.borderColor; clip: true
                 VideoOutput { id: videoOutput; anchors.fill: parent; fillMode: VideoOutput.PreserveAspectFit }
+                CompositedPreview {
+                    id: compositePreview
+                    anchors.fill: parent
+                    visible: compositorService.hasComposite
+                }
                 Rectangle {
                     anchors.centerIn: parent; width: placeholderColumn.implicitWidth + 48; height: placeholderColumn.implicitHeight + 40
                     radius: 12; color: "#d90b0e12"
@@ -257,8 +293,14 @@ ApplicationWindow {
         }
         Rectangle {
             Layout.preferredWidth: 260; Layout.fillHeight: true; radius: 12; color: window.panelColor; border.color: window.borderColor
-            ColumnLayout {
-                anchors.fill: parent; anchors.margins: 14; spacing: 12
+            ScrollView {
+                anchors.fill: parent
+                clip: true
+                padding: 14
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                ColumnLayout {
+                    width: parent.width
+                    spacing: 12
                 Label { text: "DISPOSITIVO Y CAPTURA"; color: window.mutedText; font.pixelSize: 10; font.bold: true }
                 Label { text: "Cámara conectada"; color: "#f0f3f8"; font.pixelSize: 13; font.bold: true }
                 ComboBox {
@@ -281,11 +323,62 @@ ApplicationWindow {
                 Label { text: framePipeline.connected ? "Entrada de fotogramas conectada" : "Esperando entrada de vídeo"; color: framePipeline.connected ? "#8fd6b0" : "#e6c78c"; font.pixelSize: 11; wrapMode: Text.WordWrap }
                 Label {
                     Layout.fillWidth: true
-                    text: "El flujo de frames queda disponible para el motor de segmentación. El procesamiento IA se añadirá sobre esta entrada sin bloquear la captura."
+                    text: "El flujo de frames alimenta la cola limitada del motor IA; la captura continúa aunque la inferencia vaya más lenta."
                     color: window.mutedText; font.pixelSize: 10; wrapMode: Text.WordWrap
                 }
+                Rectangle { Layout.fillWidth: true; height: 1; color: window.borderColor }
+                Label { text: "SEGMENTACIÓN IA"; color: window.mutedText; font.pixelSize: 10; font.bold: true }
+                Label { text: "Motor: " + segmentationService.backend; color: "#c0c8d3"; font.pixelSize: 10 }
+                TextField { id: modelPathField; Layout.fillWidth: true; placeholderText: "Ruta local del modelo .onnx"; selectByMouse: true; font.pixelSize: 10 }
+                Button { Layout.fillWidth: true; text: "Cargar modelo ONNX"; onClicked: segmentationService.loadModel(modelPathField.text) }
+                Button {
+                    Layout.fillWidth: true
+                    text: segmentationService.enabled ? "Detener segmentación" : "Activar segmentación"
+                    enabled: segmentationService.status.indexOf("Modelo listo") === 0 || segmentationService.enabled
+                    onClicked: segmentationService.setEnabled(!segmentationService.enabled)
+                }
+                Label {
+                    Layout.fillWidth: true; text: segmentationService.status
+                    color: segmentationService.status.indexOf("Error") >= 0 || segmentationService.status.indexOf("No se pudo") >= 0 ? "#ef9a9a" : "#9fc4ff"
+                    font.pixelSize: 10; wrapMode: Text.WordWrap
+                }
+                Label { text: "Máscaras: " + segmentationService.processedFrames + " · descartados: " + segmentationService.droppedFrames; color: window.mutedText; font.pixelSize: 9 }
+                Label { text: "Umbral de máscara"; color: "#f0f3f8"; font.pixelSize: 11 }
+                Slider { Layout.fillWidth: true; from: 0.1; to: 0.9; value: 0.5; onMoved: segmentationService.setThreshold(value) }
+                Rectangle { Layout.fillWidth: true; height: 1; color: window.borderColor }
+                Label { text: "COMPOSITOR DE FONDO"; color: window.mutedText; font.pixelSize: 10; font.bold: true }
+                ComboBox {
+                    id: backgroundModeSelector
+                    Layout.fillWidth: true
+                    model: ["Transparente", "Imagen", "Vídeo", "Desenfoque"]
+                    onActivated: {
+                        const modes = ["transparent", "image", "video", "blur"]
+                        compositorService.setMode(modes[currentIndex])
+                        compositorService.clearComposite()
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: "Elegir imagen de fondo"
+                    enabled: backgroundModeSelector.currentIndex === 1
+                    onClicked: backgroundImageDialog.open()
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: backgroundPlayer.playbackState === MediaPlayer.PlayingState ? "Cambiar vídeo de fondo" : "Elegir vídeo de fondo"
+                    enabled: backgroundModeSelector.currentIndex === 2
+                    onClicked: backgroundVideoDialog.open()
+                }
+                Label { text: "Suavizado de borde"; color: "#f0f3f8"; font.pixelSize: 11 }
+                Slider { Layout.fillWidth: true; from: 0; to: 12; value: 2; onMoved: compositorService.setEdgeRadius(Math.round(value)) }
+                Label { text: "Feather"; color: "#f0f3f8"; font.pixelSize: 11 }
+                Slider { Layout.fillWidth: true; from: 0; to: 0.5; value: 0.12; onMoved: compositorService.setFeather(value) }
+                Label { text: "Desenfoque"; color: "#f0f3f8"; font.pixelSize: 11 }
+                Slider { Layout.fillWidth: true; from: 0; to: 32; value: 14; onMoved: compositorService.setBlurRadius(Math.round(value)) }
+                Label { Layout.fillWidth: true; text: compositorService.status; color: "#9fc4ff"; font.pixelSize: 9; wrapMode: Text.WordWrap }
                 Item { Layout.fillHeight: true }
                 Button { Layout.fillWidth: true; text: "Volver a detectar cámaras"; onClicked: window.refreshCameras() }
+                }
             }
         }
     }
@@ -297,8 +390,14 @@ ApplicationWindow {
         }
     }
 
+    Connections {
+        target: compositorService
+        function onCompositeReady(image) { compositePreview.setImage(image) }
+    }
+
     Component.onCompleted: {
         refreshCameras()
         framePipeline.attachVideoSink(videoOutput.videoSink)
+        compositorService.attachBackgroundVideoSink(backgroundVideoOutput.videoSink)
     }
 }

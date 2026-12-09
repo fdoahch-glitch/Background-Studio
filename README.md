@@ -1,33 +1,32 @@
 # AI Background Studio
 
-Free and open-source desktop software for real-time background removal, replacement, blur and camera production on Windows and Linux.
+Free and open-source desktop software for background removal, replacement, blur and camera production on Windows and Linux.
 
-## Current implementation
+## Implemented
 
-The application includes native camera discovery and capture through Qt Multimedia:
+- Qt Multimedia webcam discovery, default-device selection, manual selection and hot-plug refresh.
+- Live capture and preview, camera start/stop, resolution and FPS controls.
+- Frame count, observed FPS and frame-size statistics.
+- Backend-neutral segmentation interface and optional ONNX Runtime CPU adapter.
+- Local ONNX model validation and RGB-to-tensor preprocessing.
+- Bounded asynchronous inference queue that drops stale pending frames instead of building latency.
+- Binary grayscale mask output signal, adjustable threshold and QML status/counters.
+- Background compositor with edge smoothing, feathered alpha and transparent RGBA output.
+- Static image, video-frame and blurred-camera background modes.
+- Asynchronous compositor worker with latest-value frame/mask slots and a 16-megapixel safety limit.
+- Qt Quick composited preview and background controls.
 
-- Detects available webcams and selects the operating system's default camera when available.
-- Supports manual device selection and re-detection after hot-plug changes.
-- Starts and stops camera capture.
-- Displays the real camera stream in the studio preview.
-- Lists supported capture resolutions and selects a camera format matching the requested frame rate where available.
-- Tracks received frame count, estimated FPS and frame dimensions.
-- Exposes each captured QVideoFrame through a signal for the upcoming segmentation pipeline.
-
-Camera access depends on operating-system permissions, device drivers and the selected camera backend. A physical webcam is required to validate actual capture.
+A physical webcam is needed to validate camera capture. No model weights are bundled. The segmentation adapter expects the tensor contract documented in [docs/SEGMENTATION.md](docs/SEGMENTATION.md).
 
 ## Technology
 
-- C++20
-- Qt 6.6+ (Core, Gui, Qml, Quick, Multimedia)
-- CMake 3.24+
+- C++20, Qt 6.6+ (Core, Gui, Qml, Quick, Multimedia), CMake 3.24+
 - Qt Quick / QML
+- Optional ONNX Runtime C++ SDK (CPU)
 
-Planned integrations: ONNX Runtime, FFmpeg, OBS WebSocket, Windows virtual camera and Linux V4L2/PipeWire.
+## Build without ONNX Runtime
 
-## Build
-
-Install CMake 3.24+, a C++20 compiler and Qt 6.5+ with Core, Gui, Qml, Quick and Multimedia modules.
+Install Qt 6.6+ and CMake 3.24+:
 
 ~~~bash
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt -DBUILD_TESTING=ON
@@ -35,22 +34,14 @@ cmake --build build --config Release
 ctest --test-dir build --build-config Release --output-on-failure
 ~~~
 
-## Fixed six-part camera milestone
+## Build with ONNX Runtime
 
-1. Automatic webcam detection.
-2. Device selector.
-3. Live capture.
-4. Live preview.
-5. Resolution and FPS controls.
-6. Frame pipeline for the AI segmentation engine.
+Install the ONNX Runtime C++ SDK and configure with `-DAI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=ON -DONNXRUNTIME_ROOT=/path/to/onnxruntime`. See [docs/SEGMENTATION.md](docs/SEGMENTATION.md).
 
-These are implemented as one integrated camera workflow, not as disconnected demo screens.
+## Milestones
 
-## Next product milestones
+**Camera foundation:** device detection, selector, live capture/preview, resolution/FPS, frame pipeline.
 
-- Segmentation inference and model management.
-- Mask refinement and background compositing.
-- OBS output integration.
-- Packaging, profiling and release hardening.
+**Segmentation foundation:** provider interface, optional ONNX CPU backend, local model validation, preprocessing/mask conversion, bounded worker queue, studio controls.
 
-See docs/ARCHITECTURE.md.
+**Next:** complete build/test verification on Windows and Linux, then proceed to OBS and virtual-camera output. The compositor is implemented, but live performance and hardware/model compatibility have not yet been measured.
