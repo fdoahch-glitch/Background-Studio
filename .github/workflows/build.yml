@@ -69,6 +69,12 @@ jobs:
           cmake -S .deps/obs-plugintemplate -B .deps/obs-plugintemplate/build -G "Visual Studio 17 2022" -A x64
           cmake --build .deps/obs-plugintemplate/build --config Release
 
+      - name: Set up Python (Windows ONNX model fixture)
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Install ONNX Runtime test dependencies (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -119,6 +125,8 @@ jobs:
       - name: Runtime smoke test (Linux)
         if: runner.os == 'Linux'
         shell: bash
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/.deps/onnxruntime/lib
         run: |
           set +e
           QT_QPA_PLATFORM=offscreen timeout --signal=TERM 8s ./build/ai-background-studio > app-smoke.log 2>&1
