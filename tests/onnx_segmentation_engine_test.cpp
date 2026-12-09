@@ -32,6 +32,14 @@ int main(int argc, char **argv)
     }
     assert(mask[0] == 0 && mask[1] == 0 && mask[2] == 0 && mask[3] == 255);
 
+    // Soft edges preserve confidence as partial alpha instead of a hard cut.
+    if (!engine->segment(input, aibg::core::SegmentationOptions{0.6F, 0.3F}, output, error)) {
+        std::fprintf(stderr, "Soft-matte inference failed: %s\\n", error.c_str());
+        return 1;
+    }
+    assert(mask[0] == 0 && mask[1] == 0 && mask[2] == 0);
+    assert(mask[3] > 0 && mask[3] < 255);
+
     const aibg::core::ConstImageView invalid{};
     if (engine->segment(invalid, aibg::core::SegmentationOptions{0.6F}, output, error) || error.empty()) {
         std::fprintf(stderr, "Invalid frame was not rejected.\n");
