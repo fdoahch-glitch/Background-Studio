@@ -115,3 +115,15 @@ Criterios de aceptación del Hito E:
 
 - 2026-12-09: E2 iniciado: se añadió `src/core/CoreFrame.h`, contrato estándar C++20 sin dependencias Qt/QML/libobs para vistas de fotogramas, formatos de píxel, opciones y motor de segmentación; se añadieron pruebas de validez de stride, formatos, punteros nulos y límites en `tests/core_frame_contract_test.cpp`, registradas en CMake. E2 sigue abierto hasta conectar el backend de inferencia compartido y sus adaptadores de host; no declarar aún reutilización funcional.
 - 2026-12-09: reparación adicional encontrada durante revisión del adaptador ONNX: se eliminó una secuencia literal `\\n` que quedaba dentro de `src/SegmentationEngine.cpp` antes de leer la forma de salida. La corrección evita un error de sintaxis cuando `AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=ON`; todavía falta ejecutar una compilación específica con ONNX Runtime habilitado.
+
+### E2 — Primer módulo nativo OBS (2026-12-09)
+- [x] Añadir target CMake opcional `AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN`, independiente del target Qt de escritorio.
+- [x] Añadir entrada de módulo con `OBS_DECLARE_MODULE()` y `obs_module_load()`.
+- [x] Registrar un filtro de vídeo nativo con callbacks de creación, actualización, destrucción, propiedades y render.
+- [x] Añadir ajustes persistentes para ruta de modelo ONNX y umbral.
+- [x] Añadir locale y estructura de instalación OBS `bin/64bit` + `data/locale`.
+- [x] Añadir compilación de plugin a CI Linux con el SDK `libobs-dev`.
+- [ ] Ejecutar CI del target libobs y corregir cualquier incompatibilidad de API/CMake.
+- [ ] Implementar el backend ONNX sin Qt detrás de `ISegmentationEngine` y compartirlo con la aplicación.
+- [ ] Conectar la máscara al compositor gráfico OBS; actualmente el filtro nativo registra y pasa el vídeo sin modificar.
+- [ ] Compilar y probar carga real en OBS Windows x64.
