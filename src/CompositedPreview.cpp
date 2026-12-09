@@ -15,5 +15,10 @@ void CompositedPreview::paint(QPainter *painter)
 {
     if (m_image.isNull()) return;
     painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
-    painter->drawImage(boundingRect(), m_image);
+    QSizeF fitted = m_image.size();
+    fitted.scale(boundingRect().size(), Qt::KeepAspectRatio);
+    const QRectF target((boundingRect().width() - fitted.width()) / 2.0,
+                        (boundingRect().height() - fitted.height()) / 2.0,
+                        fitted.width(), fitted.height());
+    painter->drawImage(target, m_image);
 }
