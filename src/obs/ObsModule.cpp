@@ -24,6 +24,7 @@ struct FilterState {
     obs_source_t *context = nullptr;
     char *modelPath = nullptr;
     std::atomic<double> threshold{0.5};
+    std::atomic<double> edgeSoftness{0.12};
     std::atomic<bool> warnedUnsupportedFormat{false};
     std::atomic<bool> warnedInferenceFailure{false};
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
@@ -45,6 +46,10 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
     if (threshold <= 0.0 || threshold > 1.0)
         threshold = 0.5;
     state->threshold.store(threshold, std::memory_order_relaxed);
+    double edgeSoftness = obs_data_get_double(settings, "edge_softness");
+    if (edgeSoftness < 0.0 || edgeSoftness > 0.5)
+        edgeSoftness = 0.12;
+    state->edgeSoftness.store(edgeSoftness, std::memory_order_relaxed);
 
     const char *path = obs_data_get_string(settings, "model_path");
     state->modelPath = bstrdup(path ? path : "");
@@ -69,6 +74,9 @@ void filterUpdate(void *data, obs_data_t *settings)
 
     state->threshold.store(
         std::clamp(obs_data_get_double(settings, "threshold"), 0.05, 0.95),
+        std::memory_order_relaxed);
+    state->edgeSoftness.store(
+        std::clamp(obs_data_get_double(settings, "edge_softness"), 0.0, 0.5),
         std::memory_order_relaxed);
     const char *path = obs_data_get_string(settings, "model_path");
     bfree(state->modelPath);
@@ -99,6 +107,7 @@ void filterDestroy(void *data)
 void filterDefaults(obs_data_t *settings)
 {
     obs_data_set_default_double(settings, "threshold", 0.5);
+    obs_data_set_default_double(settings, "edge_softness", 0.12);
     obs_data_set_default_string(settings, "model_path", "");
 }
 
@@ -110,6 +119,8 @@ obs_properties_t *filterProperties(void *)
         "ONNX models (*.onnx);;All files (*.*)", nullptr);
     obs_properties_add_float_slider(properties, "threshold",
         obs_module_text("Threshold"), 0.05, 0.95, 0.01);
+    obs_properties_add_float_slider(properties, "edge_softness",
+        obs_module_text("EdgeSoftness"), 0.0, 0.5, 0.01);
     obs_properties_add_text(properties, "engine_status",
         obs_module_text("EngineStatus"), OBS_TEXT_INFO);
     return properties;
@@ -160,7 +171,8 @@ obs_source_frame *filterVideo(void *data, obs_source_frame *frame)
             aibg::core::PixelFormat::Gray8
         };
         const aibg::core::SegmentationOptions options{
-            static_cast<float>(state->threshold.load(std::memory_order_relaxed))
+            static_cast<float>(state->threshold.load(std::memory_order_relaxed)),
+            static_cast<float>(state->edgeSoftness.load(std::memory_order_relaxed))
         };
         std::string error;
         if (!state->engine->segment(input, options, output, error)) {
