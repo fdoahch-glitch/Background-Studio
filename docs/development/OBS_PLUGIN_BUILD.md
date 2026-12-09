@@ -47,9 +47,9 @@ cmake --install build-obs --config Release
 
 The module is installed under `bin/64bit` and its locale under `data/locale`.
 
-## Shared ONNX provider
+## Shared ONNX provider (required for segmentation)
 
-When an ONNX Runtime SDK is available, both targets can link the same Qt-free engine:
+A build without ONNX Runtime still registers the OBS filter, but it deliberately passes frames through. To enable segmentation, obtain an ONNX Runtime SDK and configure both the plugin and shared provider:
 
 ```bash
 cmake -S . -B build-obs \
@@ -59,6 +59,18 @@ cmake -S . -B build-obs \
   -DONNXRUNTIME_ROOT="/path/to/onnxruntime-sdk"
 ```
 
-## Current implementation boundary
+The same Qt-free engine is linked into the desktop app and OBS module when both targets are enabled.
 
-The native module registers an OBS video filter and stores the ONNX model path and threshold. The shared ONNX Runtime engine is implemented and the desktop app has an adapter to it. The OBS filter can load the model when the shared provider is enabled, but it currently renders the original frame unchanged. Per-frame inference, mask transport and GPU background compositing remain under development. A successful module build alone is not considered proof of a working background-removal filter; final acceptance requires loading it in OBS Studio on Windows x64 and testing with a live camera source.
+## Current OBS filter behavior and constraints
+
+With ONNX Runtime enabled and a compatible model loaded, the filter now runs the shared segmentation engine from OBS's asynchronous raw-video filter callback. It writes the predicted person mask into the frame's alpha channel. The camera therefore becomes transparent outside the mask, allowing the scene/source placed underneath it in OBS to act as the replacement background.
+
+Current constraints are explicit:
+
+- The raw-frame path currently accepts packed `VIDEO_FORMAT_RGBA` and `VIDEO_FORMAT_BGRA` only. Other formats are passed through unchanged; configure the camera/source to output RGBA or BGRA where that option exists.
+- It is an alpha cutout, not yet an in-filter custom image/video background compositor. Put the desired background on a scene layer below the camera.
+- Inference currently runs synchronously for each eligible frame on the ONNX Runtime CPU provider at the engine's fixed 256×256 input size. No frame skipping, temporal mask smoothing, edge matting, or DirectML acceleration is implemented yet.
+- The ONNX engine currently assumes an RGB NCHW float input and a float mask output whose last two dimensions are height and width. Models with different tensor layouts, normalization, or output conventions need an adapter before use.
+- The callback is for asynchronous video sources (typical webcam/capture sources). Synchronous sources do not use this raw async frame callback.
+
+A successful compile is not proof of correct visual output. Final acceptance still requires building the ONNX-enabled Windows x64 module against a compatible OBS SDK, loading it in OBS, and testing a live camera for transparency, latency, frame rate, and stability.
