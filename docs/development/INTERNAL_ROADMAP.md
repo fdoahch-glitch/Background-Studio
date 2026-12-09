@@ -73,8 +73,8 @@ Estado actual: **6/6 implementadas; verificación de compilación y ejecución p
 Objetivo: conservar AI Background Studio como aplicación independiente de Windows y añadir un plugin nativo de filtro para OBS Studio. Ambos destinos deben reutilizar el motor de segmentación y las operaciones compartidas siempre que sea técnicamente seguro. La aplicación independiente no se elimina ni se convierte en una dependencia de OBS.
 
 ### D0 — Corrección de compilación detectada por CI
-- [ ] D0.1. Corregir la declaración `final` de `CompositedPreview`: Qt QML genera una subclase interna al registrar el tipo, por lo que el tipo registrado no puede ser `final`.
-- [ ] D0.2. Recompilar aplicación y ejecutar CTest en Windows y Linux; registrar resultados reales.
+- [x] D0.1. Corregir la declaración `final` de `CompositedPreview`: Qt QML genera una subclase interna al registrar el tipo, por lo que el tipo registrado no puede ser `final`.
+- [x] D0.2. Recompilar aplicación y ejecutar CTest en Windows y Linux; registrar resultados reales.
 
 Diagnóstico CI del commit main `99954101e65d9125a5cbcc55c94ac91696f996ff`: Windows y Linux fallan en `src/main.cpp` al registrar `CompositedPreview` con `qmlRegisterType`, debido a que la clase está declarada `final`. La configuración CMake termina correctamente en ambos sistemas. No se ha validado aún el build completo ni los tests.
 
@@ -110,3 +110,5 @@ Criterios de aceptación del Hito E:
 - El procesamiento de imagen debe usar el pipeline gráfico de OBS desde `video_render` (contexto gráfico activo) y el patrón `obs_source_process_filter_begin/end`; no se hará readback CPU/GPU por frame como camino por defecto.
 - El SDK del plugin se debe fijar a una versión concreta de OBS/libobs para evitar asumir compatibilidad ABI entre versiones. El build aislado no prueba carga real: sigue siendo obligatorio el smoke test en OBS Windows x64.
 - Referencias oficiales consultadas: https://docs.obsproject.com/plugins ; https://docs.obsproject.com/reference-sources ; https://docs.obsproject.com/graphics .
+
+- 2026-12-09: D0.1/D0.2 cerrados en PR #2. GitHub Actions run `48206188168` (#34): Windows 2022 y Ubuntu 24.04 configuraron y compilaron correctamente, CTest pasó en ambos y smoke test de ejecución pasó en ambos. No equivale a validación del plugin OBS, que aún no está implementado.
