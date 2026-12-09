@@ -60,6 +60,15 @@ jobs:
           modules: qtmultimedia
           cache: true
 
+      - name: Prepare native OBS SDK (Windows x64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .deps | Out-Null
+          git clone --depth 1 https://github.com/obsproject/obs-plugintemplate .deps/obs-plugintemplate
+          cmake -S .deps/obs-plugintemplate -B .deps/obs-plugintemplate/build -G "Visual Studio 17 2022" -A x64
+          cmake --build .deps/obs-plugintemplate/build --config Release
+
       - name: Configure Linux
         if: runner.os == 'Linux'
         run: >-
@@ -74,7 +83,12 @@ jobs:
 
       - name: Configure Windows
         if: runner.os == 'Windows'
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DBUILD_TESTING=ON `
+            -DAI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN=ON `
+            -DOBS_SDK_ROOT="$PWD/.deps/obs-plugintemplate/.deps"
 
       - name: Build
         run: cmake --build build --config Release
