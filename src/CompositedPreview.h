@@ -2,6 +2,8 @@
 #include <QImage>
 #include <QQuickPaintedItem>
 
+class QPainter;
+
 class CompositedPreview final : public QQuickPaintedItem
 {
     Q_OBJECT
