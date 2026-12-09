@@ -8,16 +8,24 @@
 
 int main(int argc, char **argv)
 {
+    std::fprintf(stderr, "[onnx-person] entered main\n");
+    std::fflush(stderr);
     if (argc != 2) {
         std::fprintf(stderr, "Expected one person ONNX model path; received %d arguments.\n", argc - 1);
         return 2;
     }
+    std::fprintf(stderr, "[onnx-person] creating engine\n");
+    std::fflush(stderr);
     auto engine = aibg::core::createOnnxSegmentationEngine();
     std::string error;
+    std::fprintf(stderr, "[onnx-person] loading model: %s\n", argv[1]);
+    std::fflush(stderr);
     if (!engine || !engine->loadModel(argv[1], error)) {
         std::fprintf(stderr, "Failed to load person model '%s': %s\n", argv[1], error.c_str());
         return 1;
     }
+    std::fprintf(stderr, "[onnx-person] model loaded\n");
+    std::fflush(stderr);
 
     constexpr std::uint32_t width = 256;
     constexpr std::uint32_t height = 256;
@@ -34,6 +42,8 @@ int main(int argc, char **argv)
     }
     const aibg::core::ConstImageView input{rgba.data(), width, height, width * 4U, aibg::core::PixelFormat::RGBA8};
     const aibg::core::MutableImageView output{mask.data(), width, height, width, aibg::core::PixelFormat::Gray8};
+    std::fprintf(stderr, "[onnx-person] running inference\n");
+    std::fflush(stderr);
     if (!engine->segment(input, aibg::core::SegmentationOptions{0.5F}, output, error)) {
         std::fprintf(stderr, "Person model inference failed: %s\n", error.c_str());
         return 1;
@@ -42,5 +52,6 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "Person model returned mask values outside the binary range.\n");
         return 1;
     }
+    std::fprintf(stderr, "[onnx-person] passed\n");
     return 0;
 }
