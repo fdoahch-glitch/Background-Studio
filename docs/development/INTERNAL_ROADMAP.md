@@ -112,3 +112,5 @@ Criterios de aceptación del Hito E:
 - Referencias oficiales consultadas: https://docs.obsproject.com/plugins ; https://docs.obsproject.com/reference-sources ; https://docs.obsproject.com/graphics .
 
 - 2026-12-09: D0.1/D0.2 cerrados en PR #2. GitHub Actions run `48206188168` (#34): Windows 2022 y Ubuntu 24.04 configuraron y compilaron correctamente, CTest pasó en ambos y smoke test de ejecución pasó en ambos. No equivale a validación del plugin OBS, que aún no está implementado.
+
+- 2026-12-09: E2 iniciado: se añadió `src/core/CoreFrame.h`, contrato estándar C++20 sin dependencias Qt/QML/libobs para vistas de fotogramas, formatos de píxel, opciones y motor de segmentación; se añadieron pruebas de validez de stride, formatos, punteros nulos y límites en `tests/core_frame_contract_test.cpp`, registradas en CMake. E2 sigue abierto hasta conectar el backend de inferencia compartido y sus adaptadores de host; no declarar aún reutilización funcional.
