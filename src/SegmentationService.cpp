@@ -15,7 +15,7 @@ void SegmentationService::setEnabled(bool value){
 }
 bool SegmentationService::loadModel(const QString&path){
  setEnabled(false);QString error;bool ok=false;{std::lock_guard<std::mutex>l(m_engineMutex);ok=m_engine->loadModel(path,&error);}
- {std::lock_guard<std::mutex>l(m_mutex);m_status=ok?QString("Modelo listo · ")+m_engine->backendName():QString("No se pudo cargar: ")+error;}
+ {m_modelLoaded.store(ok);std::lock_guard<std::mutex>l(m_mutex);m_status=ok?QString("Modelo listo · ")+m_engine->backendName():QString("No se pudo cargar: ")+error;}
  emit stateChanged();return ok;
 }
 void SegmentationService::setThreshold(double v){m_threshold.store(float(std::clamp(v,0.05,0.95)));}
