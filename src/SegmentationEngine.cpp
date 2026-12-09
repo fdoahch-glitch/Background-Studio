@@ -4,9 +4,10 @@
 #include <cmath>
 #ifdef AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME
 #include <onnxruntime_cxx_api.h>
-#include <filesystem>
+#include <QFile>
 #include <array>
 #include <vector>
+#include <string>
 #endif
 bool isUsableSegmentationModel(const QString &path, QString *reason) {
  const QFileInfo f(path);
@@ -38,7 +39,13 @@ public:
   try {
    Ort::SessionOptions opt;opt.SetIntraOpNumThreads(2);opt.SetInterOpNumThreads(1);
    opt.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-   m_session=std::make_unique<Ort::Session>(m_env,std::filesystem::path(path.toStdWString()),opt);
+   #ifdef _WIN32
+   const std::wstring nativePath=path.toStdWString();
+   m_session=std::make_unique<Ort::Session>(m_env,nativePath.c_str(),opt);
+#else
+   const QByteArray nativePath=QFile::encodeName(path);
+   m_session=std::make_unique<Ort::Session>(m_env,nativePath.constData(),opt);
+#endif
    if(m_session->GetInputCount()!=1||m_session->GetOutputCount()<1){m_session.reset();if(error)*error="Se requiere una entrada y al menos una salida.";return false;}
    Ort::AllocatorWithDefaultOptions a;
    auto in=m_session->GetInputNameAllocated(0,a);auto out=m_session->GetOutputNameAllocated(0,a);
