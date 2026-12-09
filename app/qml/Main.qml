@@ -284,6 +284,25 @@ ApplicationWindow {
                     text: "El flujo de frames queda disponible para el motor de segmentación. El procesamiento IA se añadirá sobre esta entrada sin bloquear la captura."
                     color: window.mutedText; font.pixelSize: 10; wrapMode: Text.WordWrap
                 }
+                Rectangle { Layout.fillWidth: true; height: 1; color: window.borderColor }
+                Label { text: "SEGMENTACIÓN IA"; color: window.mutedText; font.pixelSize: 10; font.bold: true }
+                Label { text: "Motor: " + segmentationService.backend; color: "#c0c8d3"; font.pixelSize: 10 }
+                TextField { id: modelPathField; Layout.fillWidth: true; placeholderText: "Ruta local del modelo .onnx"; selectByMouse: true; font.pixelSize: 10 }
+                Button { Layout.fillWidth: true; text: "Cargar modelo ONNX"; onClicked: segmentationService.loadModel(modelPathField.text) }
+                Button {
+                    Layout.fillWidth: true
+                    text: segmentationService.enabled ? "Detener segmentación" : "Activar segmentación"
+                    enabled: segmentationService.status.indexOf("Modelo listo") === 0 || segmentationService.enabled
+                    onClicked: segmentationService.setEnabled(!segmentationService.enabled)
+                }
+                Label {
+                    Layout.fillWidth: true; text: segmentationService.status
+                    color: segmentationService.status.indexOf("Error") >= 0 || segmentationService.status.indexOf("No se pudo") >= 0 ? "#ef9a9a" : "#9fc4ff"
+                    font.pixelSize: 10; wrapMode: Text.WordWrap
+                }
+                Label { text: "Máscaras: " + segmentationService.processedFrames + " · descartados: " + segmentationService.droppedFrames; color: window.mutedText; font.pixelSize: 9 }
+                Label { text: "Umbral de máscara"; color: "#f0f3f8"; font.pixelSize: 11 }
+                Slider { Layout.fillWidth: true; from: 0.1; to: 0.9; value: 0.5; onMoved: segmentationService.setThreshold(value) }
                 Item { Layout.fillHeight: true }
                 Button { Layout.fillWidth: true; text: "Volver a detectar cámaras"; onClicked: window.refreshCameras() }
             }
