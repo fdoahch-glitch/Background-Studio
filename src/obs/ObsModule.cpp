@@ -9,6 +9,7 @@
 #include <vector>
 
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
+#include "core/AlphaMatte.h"
 #include "core/OnnxSegmentationEngine.h"
 #endif
 
@@ -166,12 +167,15 @@ obs_source_frame *filterVideo(void *data, obs_source_frame *frame)
             return frame;
         }
 
-        for (std::uint32_t y = 0; y < frame->height; ++y) {
-            auto *row = frame->data[0] + static_cast<std::size_t>(y) * frame->linesize[0];
-            const auto *maskRow = mask.data() + static_cast<std::size_t>(y) * frame->width;
-            for (std::uint32_t x = 0; x < frame->width; ++x)
-                row[static_cast<std::size_t>(x) * 4U + 3U] = maskRow[x];
-        }
+        const aibg::core::MutableImageView colorView{
+            frame->data[0], frame->width, frame->height, frame->linesize[0], pixelFormat
+        };
+        const aibg::core::ConstImageView maskView{
+            mask.data(), frame->width, frame->height, frame->width,
+            aibg::core::PixelFormat::Gray8
+        };
+        if (!aibg::core::applyAlphaMask(colorView, maskView))
+            blog(LOG_WARNING, "[AI Background Studio] Could not apply segmentation alpha mask.");
     } catch (const std::exception &exception) {
         blog(LOG_WARNING, "[AI Background Studio] Could not process frame: %s", exception.what());
     }
