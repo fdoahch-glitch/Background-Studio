@@ -69,6 +69,21 @@ jobs:
           cmake -S .deps/obs-plugintemplate -B .deps/obs-plugintemplate/build -G "Visual Studio 17 2022" -A x64
           cmake --build .deps/obs-plugintemplate/build --config Release
 
+      - name: Install ONNX Runtime test dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install onnx==1.17.0
+          Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/onnxruntime-win-x64-1.20.1.zip" -OutFile "$env:TEMP/onnxruntime.zip"
+          Expand-Archive -Path "$env:TEMP/onnxruntime.zip" -DestinationPath .deps
+          Move-Item .deps/onnxruntime-win-x64-1.20.1 .deps/onnxruntime
+          Invoke-WebRequest -Uri "https://huggingface.co/senty-au/selfie_multiclass_256x256-ONNX/resolve/main/onnx/model.onnx?download=true" -OutFile ".deps/selfie_multiclass_256x256.onnx"
+          $expected = "35ec1ecd9ee7f85073c99c00020b7f6751b69506eeacf683bc8665f6117f85b0"
+          $actual = (Get-FileHash ".deps/selfie_multiclass_256x256.onnx" -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "Selfie ONNX model checksum mismatch: $actual" }
+          "$PWD/.deps/onnxruntime/bin" >> $env:GITHUB_PATH
+
       - name: Configure Linux
         if: runner.os == 'Linux'
         run: >-
@@ -88,6 +103,9 @@ jobs:
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
             -DBUILD_TESTING=ON `
             -DAI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN=ON `
+            -DAI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=ON `
+            -DONNXRUNTIME_ROOT="$PWD/.deps/onnxruntime" `
+            -DAIBG_PERSON_MODEL="$PWD/.deps/selfie_multiclass_256x256.onnx" `
             -DOBS_SDK_ROOT="$PWD/.deps/obs-plugintemplate/.deps"
 
       - name: Build
