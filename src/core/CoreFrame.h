@@ -64,6 +64,7 @@ struct MutableImageView {
 
 struct SegmentationOptions {
     float threshold = 0.5F;
+    float edgeSoftness = 0.0F;
 };
 
 // Deliberately standard-C++ only: no Qt, QML, OBS or graphics API types cross
