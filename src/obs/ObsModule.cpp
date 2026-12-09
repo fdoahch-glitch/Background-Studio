@@ -2,6 +2,12 @@
 #include <obs.h>
 
 #include <algorithm>
+#include <memory>
+#include <string>
+
+#ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
+#include "core/OnnxSegmentationEngine.h"
+#endif
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("ai-background-studio", "en-US")
@@ -13,6 +19,10 @@ struct FilterState {
     obs_source_t *context = nullptr;
     char *modelPath = nullptr;
     double threshold = 0.5;
+#ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
+    std::unique_ptr<aibg::core::ISegmentationEngine> engine;
+    bool modelLoaded = false;
+#endif
 };
 
 const char *filterName(void *)
@@ -29,6 +39,15 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
         state->threshold = 0.5;
     const char *path = obs_data_get_string(settings, "model_path");
     state->modelPath = bstrdup(path ? path : "");
+#ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
+    state->engine = aibg::core::createOnnxSegmentationEngine();
+    if (path && path[0]) {
+        std::string error;
+        state->modelLoaded = state->engine->loadModel(path, error);
+        if (!state->modelLoaded)
+            blog(LOG_WARNING, "[AI Background Studio] ONNX model load failed: %s", error.c_str());
+    }
+#endif
     return state;
 }
 
@@ -42,6 +61,17 @@ void filterUpdate(void *data, obs_data_t *settings)
     const char *path = obs_data_get_string(settings, "model_path");
     bfree(state->modelPath);
     state->modelPath = bstrdup(path ? path : "");
+#ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
+    state->modelLoaded = false;
+    if (state->engine && path && path[0]) {
+        std::string error;
+        state->modelLoaded = state->engine->loadModel(path, error);
+        if (!state->modelLoaded)
+            blog(LOG_WARNING, "[AI Background Studio] ONNX model load failed: %s", error.c_str());
+        else
+            blog(LOG_INFO, "[AI Background Studio] ONNX model loaded; inference backend ready.");
+    }
+#endif
 }
 
 void filterDestroy(void *data)
