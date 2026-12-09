@@ -72,7 +72,11 @@ public:
                 return false;
             }
 
-            const auto inputInfo = session_->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo();
+            // Keep the owning TypeInfo alive: TensorTypeAndShapeInfo is a view
+            // into it. Chaining from the temporary invalidates that view and can
+            // produce bogus element types on Linux or access violations on Windows.
+            const auto inputTypeInfo = session_->GetInputTypeInfo(0);
+            const auto inputInfo = inputTypeInfo.GetTensorTypeAndShapeInfo();
             if (inputInfo.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
                 session_.reset();
                 error = "The ONNX image input must contain float values.";
