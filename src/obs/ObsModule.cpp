@@ -202,7 +202,8 @@ bool obs_module_load(void)
 {
     filterInfo.id = kFilterId;
     filterInfo.type = OBS_SOURCE_TYPE_FILTER;
-    filterInfo.output_flags = OBS_SOURCE_VIDEO;
+    // Async camera frames are processed on OBS's raw-frame filter callback.
+    filterInfo.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_ASYNC;
     filterInfo.get_name = filterName;
     filterInfo.create = filterCreate;
     filterInfo.destroy = filterDestroy;
