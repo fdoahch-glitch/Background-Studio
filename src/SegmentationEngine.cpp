@@ -64,7 +64,8 @@ public:
    auto result=m_session->Run(Ort::RunOptions{nullptr},ins,&tensor,1,outs,1);
    if(result.empty()||!result[0].IsTensor()){if(error)*error="Salida ONNX no válida.";return {};}
    auto info=result[0].GetTensorTypeAndShapeInfo();
-   if(info.GetElementType()!=ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT){if(error)*error="El modelo debe entregar una máscara float.";return {};}\n   auto shape=info.GetShape();
+   if(info.GetElementType()!=ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT){if(error)*error="El modelo debe entregar una máscara float.";return {};}
+   auto shape=info.GetShape();
    if(shape.size()<2){if(error)*error="La salida no contiene dimensiones de máscara.";return {};}
    int h=int(shape[shape.size()-2]),w=int(shape.back());
    if(w<=0||h<=0||w>8192||h>8192||info.GetElementCount()<size_t(w)*size_t(h)){if(error)*error="Dimensiones de máscara no compatibles.";return {};}
