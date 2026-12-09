@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(AIBackgroundStudio VERSION 0.2.0 DESCRIPTION "Open-source AI background and virtual camera studio" LANGUAGES CXX)
+project(AIBackgroundStudio VERSION 0.3.0 DESCRIPTION "Open-source AI background and virtual camera studio" LANGUAGES CXX)
 include(CTest)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
