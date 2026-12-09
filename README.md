@@ -11,6 +11,10 @@ Free and open-source desktop software for background removal, replacement, blur 
 - Local ONNX model validation and RGB-to-tensor preprocessing.
 - Bounded asynchronous inference queue that drops stale pending frames instead of building latency.
 - Binary grayscale mask output signal, adjustable threshold and QML status/counters.
+- Background compositor with edge smoothing, feathered alpha and transparent RGBA output.
+- Static image, video-frame and blurred-camera background modes.
+- Asynchronous compositor worker with latest-value frame/mask slots and a 16-megapixel safety limit.
+- Qt Quick composited preview and background controls.
 
 A physical webcam is needed to validate camera capture. No model weights are bundled. The segmentation adapter expects the tensor contract documented in [docs/SEGMENTATION.md](docs/SEGMENTATION.md).
 
@@ -40,4 +44,4 @@ Install the ONNX Runtime C++ SDK and configure with `-DAI_BACKGROUND_STUDIO_WITH
 
 **Segmentation foundation:** provider interface, optional ONNX CPU backend, local model validation, preprocessing/mask conversion, bounded worker queue, studio controls.
 
-**Next:** temporal mask refinement, edge cleanup, alpha compositing, background image/video/blur, then OBS and virtual-camera output. The current milestone produces a mask signal; it does not yet replace the background or claim real-time performance.
+**Next:** complete build/test verification on Windows and Linux, then proceed to OBS and virtual-camera output. The compositor is implemented, but live performance and hardware/model compatibility have not yet been measured.
