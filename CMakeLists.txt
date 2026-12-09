@@ -120,6 +120,28 @@ if(BUILD_TESTING)
     target_include_directories(core-frame-contract-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
     add_test(NAME core-frame-contract-tests COMMAND core-frame-contract-tests)
 
+    if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
+        find_package(Python3 COMPONENTS Interpreter REQUIRED)
+        set(AIBG_TEST_MODEL "${CMAKE_CURRENT_BINARY_DIR}/testdata/mean-rgb-mask.onnx")
+        add_custom_command(
+            OUTPUT "${AIBG_TEST_MODEL}"
+            COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/create_test_segmentation_model.py"
+                "${AIBG_TEST_MODEL}"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/create_test_segmentation_model.py"
+            COMMENT "Generating deterministic ONNX inference fixture"
+            VERBATIM
+        )
+        add_custom_target(aibg-test-model DEPENDS "${AIBG_TEST_MODEL}")
+        add_executable(onnx-segmentation-engine-tests
+            tests/onnx_segmentation_engine_test.cpp
+        )
+        target_link_libraries(onnx-segmentation-engine-tests PRIVATE aibg-segmentation-core)
+        add_dependencies(onnx-segmentation-engine-tests aibg-test-model)
+        add_test(NAME onnx-segmentation-engine-tests
+            COMMAND onnx-segmentation-engine-tests "${AIBG_TEST_MODEL}")
+    endif()
+
     if(AI_BACKGROUND_STUDIO_BUILD_APP)
         find_package(Qt6 6.6 REQUIRED COMPONENTS Test)
 
