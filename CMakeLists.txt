@@ -9,21 +9,56 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 option(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME "Build the ONNX Runtime CPU segmentation provider" OFF)
 set(ONNXRUNTIME_ROOT "" CACHE PATH "ONNX Runtime SDK root directory")
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick Multimedia)
-qt_add_executable(ai-background-studio src/main.cpp src/FramePipeline.cpp src/FramePipeline.h src/SegmentationEngine.cpp src/SegmentationEngine.h src/SegmentationService.cpp src/SegmentationService.h src/BackgroundCompositor.cpp src/BackgroundCompositor.h src/BackgroundCompositorService.cpp src/BackgroundCompositorService.h src/CompositedPreview.cpp src/CompositedPreview.h)
-qt_policy(SET QTP0001 NEW)
-qt_add_qml_module(ai-background-studio URI AIBackgroundStudio VERSION 1.0 QML_FILES app/qml/Main.qml)
-target_link_libraries(ai-background-studio PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Multimedia)
-if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
- find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h HINTS "${ONNXRUNTIME_ROOT}/include" "${ONNXRUNTIME_ROOT}/include/onnxruntime/core/session" REQUIRED)
- find_library(ONNXRUNTIME_LIBRARY NAMES onnxruntime HINTS "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/lib64" REQUIRED)
- target_include_directories(ai-background-studio PRIVATE "${ONNXRUNTIME_INCLUDE_DIR}")
- target_link_libraries(ai-background-studio PRIVATE "${ONNXRUNTIME_LIBRARY}")
- target_compile_definitions(ai-background-studio PRIVATE AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=1)
+option(AI_BACKGROUND_STUDIO_BUILD_APP "Build the standalone Qt desktop application" ON)
+option(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN "Build the native OBS Studio filter module" OFF)
+set(OBS_PLUGIN_INSTALL_DIR "" CACHE PATH "Optional OBS plugin installation directory")
+
+if(AI_BACKGROUND_STUDIO_BUILD_APP)
+    find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick Multimedia)
+    qt_add_executable(ai-background-studio src/main.cpp src/FramePipeline.cpp src/FramePipeline.h src/SegmentationEngine.cpp src/SegmentationEngine.h src/SegmentationService.cpp src/SegmentationService.h src/BackgroundCompositor.cpp src/BackgroundCompositor.h src/BackgroundCompositorService.cpp src/BackgroundCompositorService.h src/CompositedPreview.cpp src/CompositedPreview.h)
+    qt_policy(SET QTP0001 NEW)
+    qt_add_qml_module(ai-background-studio URI AIBackgroundStudio VERSION 1.0 QML_FILES app/qml/Main.qml)
+    target_link_libraries(ai-background-studio PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Multimedia)
+    if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
+        find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h HINTS "${ONNXRUNTIME_ROOT}/include" "${ONNXRUNTIME_ROOT}/include/onnxruntime/core/session" REQUIRED)
+        find_library(ONNXRUNTIME_LIBRARY NAMES onnxruntime HINTS "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/lib64" REQUIRED)
+        target_include_directories(ai-background-studio PRIVATE "${ONNXRUNTIME_INCLUDE_DIR}")
+        target_link_libraries(ai-background-studio PRIVATE "${ONNXRUNTIME_LIBRARY}")
+        target_compile_definitions(ai-background-studio PRIVATE AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=1)
+    endif()
+    if(WIN32)
+        set_target_properties(ai-background-studio PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
+    endif()
+
+if(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN)
+    find_package(libobs CONFIG REQUIRED)
+    add_library(ai-background-studio-obs MODULE
+        src/obs/ObsModule.cpp
+        src/obs/locale/en-US.ini
+    )
+    set_target_properties(ai-background-studio-obs PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "ai-background-studio"
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN YES
+    )
+    target_compile_definitions(ai-background-studio-obs PRIVATE
+        _CRT_SECURE_NO_WARNINGS
+        NOMINMAX
+    )
+    if(TARGET OBS::libobs)
+        target_link_libraries(ai-background-studio-obs PRIVATE OBS::libobs)
+    elseif(TARGET libobs)
+        target_link_libraries(ai-background-studio-obs PRIVATE libobs)
+    else()
+        message(FATAL_ERROR "libobs was found but exported neither OBS::libobs nor libobs target")
+    endif()
+    if(OBS_PLUGIN_INSTALL_DIR)
+        install(TARGETS ai-background-studio-obs LIBRARY DESTINATION "${OBS_PLUGIN_INSTALL_DIR}" RUNTIME DESTINATION "${OBS_PLUGIN_INSTALL_DIR}")
+    endif()
 endif()
-if(WIN32)
- set_target_properties(ai-background-studio PROPERTIES WIN32_EXECUTABLE TRUE)
-endif()
+
 if(BUILD_TESTING)
  add_executable(core-frame-contract-tests tests/core_frame_contract_test.cpp)
  target_include_directories(core-frame-contract-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
