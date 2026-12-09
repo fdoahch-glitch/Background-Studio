@@ -26,14 +26,14 @@ Incidencia heredada detectada al revisar B2: src/SegmentationEngine.cpp contiene
 
 ## Hito C — Compositor de fondo (6 tareas)
 
-Estado actual: **0/6 completadas**. Se ejecuta en esta rama: feature/segmentation-engine-six-stages.
+Estado actual: **6/6 implementadas; verificación de compilación y ejecución pendiente**. Se ejecuta en esta rama: feature/segmentation-engine-six-stages.
 
-- [ ] C1. Contratos y tipos del compositor: entrada de frame original + máscara, salida RGBA; definir interfaces y límites de tamaño/formato. Añadir archivos nuevos y pruebas unitarias; no modificar FramePipeline ni el motor ONNX.
-- [ ] C2. Refinamiento de máscara: suavizado, reducción de ruido, feathering de bordes y control de intensidad. Procesamiento determinista y pruebas de bordes/casos límite.
-- [ ] C3. Composición alfa: aplicar máscara refinada sobre primer plano y producir imagen compuesta con transparencia correcta, sin alterar el frame fuente.
-- [ ] C4. Fondo estático: cargar imagen local, ajustar escala/recorte y componerla detrás del sujeto.
-- [ ] C5. Fondo dinámico y desenfoque: fuente de vídeo con actualización acotada y opción de desenfoque del fondo; evitar crecimiento de memoria y bloquear la UI.
-- [ ] C6. Integración en vista previa y controles: modos transparente/imagen/vídeo/desenfoque, selector de archivo, parámetros de borde e intensidad, estado y pruebas de integración.
+- [x] C1. Contratos y tipos del compositor: entrada de frame original + máscara, salida RGBA; definir interfaces y límites de tamaño/formato. Añadir archivos nuevos y pruebas unitarias; no modificar FramePipeline ni el motor ONNX.
+- [x] C2. Refinamiento de máscara: suavizado, reducción de ruido, feathering de bordes y control de intensidad. Procesamiento determinista y pruebas de bordes/casos límite.
+- [x] C3. Composición alfa: aplicar máscara refinada sobre primer plano y producir imagen compuesta con transparencia correcta, sin alterar el frame fuente.
+- [x] C4. Fondo estático: cargar imagen local, ajustar escala/recorte y componerla detrás del sujeto.
+- [x] C5. Fondo dinámico y desenfoque: fuente de vídeo con actualización acotada y opción de desenfoque del fondo; evitar crecimiento de memoria y bloquear la UI.
+- [x] C6. Integración en vista previa y controles: modos transparente/imagen/vídeo/desenfoque, selector de archivo, parámetros de borde e intensidad, estado y pruebas de integración.
 
 ### Criterios de cierre del Hito C
 - Las seis tareas C1–C6 implementadas y verificadas.
@@ -56,3 +56,11 @@ Estado actual: **0/6 completadas**. Se ejecuta en esta rama: feature/segmentatio
 
 ## Registro de cambios
 - 2026-12-08: hoja creada tras revisar los archivos principales del motor y de la interfaz. Se confirma el inicio del Hito C en C1.
+- 2026-12-08: C1 implementada en BackgroundCompositor.h/.cpp: contrato de composición, modos y configuración.
+- 2026-12-08: C2 implementada en BackgroundCompositor.cpp: suavizado de máscara, feathering y límites de radio.
+- 2026-12-08: C3 implementada en BackgroundCompositor.cpp: salida RGBA con alfa de máscara y composición SourceOver.
+- 2026-12-08: C4 implementada en BackgroundCompositorService.cpp: carga de imagen local y ajuste cover.
+- 2026-12-08: C5 implementada en BackgroundCompositorService.cpp: entrada de vídeo QVideoSink y modo de desenfoque CPU con radio limitado.
+- 2026-12-08: C6 implementada en Main.qml, main.cpp, CompositedPreview.h/.cpp y BackgroundCompositorService.h/.cpp: controles, diálogos de selección y vista previa.
+- 2026-12-08: añadidas pruebas unitarias de máscara, alfa, escalado, imagen, vídeo, desenfoque y límite de memoria en tests/background_compositor_test.cpp; registradas en CMake.
+- 2026-12-08: actualizadas README.md y docs/ARCHITECTURE.md. Pendiente compilar y ejecutar CTest en Windows y Linux; no se ha ejecutado GitHub Actions ni se ha medido rendimiento con cámara/modelo reales.
