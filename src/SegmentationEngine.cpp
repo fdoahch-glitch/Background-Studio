@@ -3,6 +3,7 @@
 #include <QFileInfo>
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
 #include "core/OnnxSegmentationEngine.h"
