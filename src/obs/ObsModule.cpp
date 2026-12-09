@@ -25,6 +25,7 @@ struct FilterState {
     char *modelPath = nullptr;
     std::atomic<double> threshold{0.5};
     std::atomic<bool> warnedUnsupportedFormat{false};
+    std::atomic<bool> warnedInferenceFailure{false};
 #ifdef AI_BACKGROUND_STUDIO_WITH_CORE_ONNX
     std::unique_ptr<aibg::core::ISegmentationEngine> engine;
     std::atomic<bool> modelLoaded{false};
@@ -163,9 +164,11 @@ obs_source_frame *filterVideo(void *data, obs_source_frame *frame)
         };
         std::string error;
         if (!state->engine->segment(input, options, output, error)) {
-            blog(LOG_WARNING, "[AI Background Studio] Frame segmentation failed: %s", error.c_str());
+            if (!state->warnedInferenceFailure.exchange(true, std::memory_order_relaxed))
+                blog(LOG_WARNING, "[AI Background Studio] Frame segmentation failed: %s", error.c_str());
             return frame;
         }
+        state->warnedInferenceFailure.store(false, std::memory_order_relaxed);
 
         const aibg::core::MutableImageView colorView{
             frame->data[0], frame->width, frame->height, frame->linesize[0], pixelFormat
@@ -174,7 +177,8 @@ obs_source_frame *filterVideo(void *data, obs_source_frame *frame)
             mask.data(), frame->width, frame->height, frame->width,
             aibg::core::PixelFormat::Gray8
         };
-        if (!aibg::core::applyAlphaMask(colorView, maskView))
+        if (!aibg::core::applyAlphaMask(colorView, maskView) &&
+            !state->warnedInferenceFailure.exchange(true, std::memory_order_relaxed))
             blog(LOG_WARNING, "[AI Background Studio] Could not apply segmentation alpha mask.");
     } catch (const std::exception &exception) {
         blog(LOG_WARNING, "[AI Background Studio] Could not process frame: %s", exception.what());
