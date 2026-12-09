@@ -3,8 +3,11 @@
 #include <QMetaObject>
 
 SegmentationService::SegmentationService(QObject *parent)
-    : QObject(parent), m_engine(createSegmentationEngine()),
-      m_worker(&SegmentationService::workerLoop, this) {}
+    : QObject(parent), m_engine(createSegmentationEngine())
+{
+    // Start only after every member, including atomics and status, is initialized.
+    m_worker = std::thread(&SegmentationService::workerLoop, this);
+}
 
 SegmentationService::~SegmentationService()
 {
@@ -21,15 +24,17 @@ QString SegmentationService::backend() const { return m_engine->backendName(); }
 
 void SegmentationService::setEnabled(bool value)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (value && m_modelLoaded.load(std::memory_order_acquire)) {
-        m_enabled.store(true, std::memory_order_release);
-        m_status = QStringLiteral("Segmentación activa");
-    } else {
-        m_enabled.store(false, std::memory_order_release);
-        m_status = m_modelLoaded.load(std::memory_order_acquire)
-            ? QStringLiteral("Modelo listo · detenido")
-            : QStringLiteral("Segmentación detenida");
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (value && m_modelLoaded.load(std::memory_order_acquire)) {
+            m_enabled.store(true, std::memory_order_release);
+            m_status = QStringLiteral("Segmentación activa");
+        } else {
+            m_enabled.store(false, std::memory_order_release);
+            m_status = m_modelLoaded.load(std::memory_order_acquire)
+                ? QStringLiteral("Modelo listo · detenido")
+                : QStringLiteral("Segmentación detenida");
+        }
     }
     emit stateChanged();
 }
