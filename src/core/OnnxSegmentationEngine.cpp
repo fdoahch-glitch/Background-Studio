@@ -44,6 +44,9 @@ public:
     bool loadModel(std::string_view modelPath, std::string &error) override
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        session_.reset();
+        inputName_.clear();
+        outputName_.clear();
         if (modelPath.empty()) {
             error = "The ONNX model path is empty.";
             return false;
