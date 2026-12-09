@@ -80,7 +80,7 @@ Diagnóstico CI del commit main `99954101e65d9125a5cbcc55c94ac91696f996ff`: Wind
 
 ### Hito E — Plugin nativo OBS (seis etapas)
 
-- [ ] E1. Revisar la API oficial de libobs, ABI, ciclo de vida de módulos, filtros de vídeo y compatibilidad de versiones OBS para Windows.
+- [x] E1. Revisar la API oficial de libobs, ABI, ciclo de vida de módulos, filtros de vídeo y compatibilidad de versiones OBS para Windows. Base verificada contra la documentación oficial OBS Studio 33.1.0; confirmar ABI/versión exacta del SDK al fijar la matriz Windows.
 - [ ] E2. Definir una frontera de motor reutilizable que no obligue al plugin OBS a cargar Qt/QML ni a depender de la aplicación independiente.
 - [ ] E3. Crear el módulo nativo OBS y registrar un filtro de vídeo con propiedades, configuración y ciclo de vida válidos.
 - [ ] E4. Adaptar la entrada de fotogramas OBS al motor de segmentación y devolver el vídeo compuesto conservando formato, timestamps y sincronización.
@@ -101,3 +101,12 @@ Criterios de aceptación del Hito E:
 - No introducir Qt/QML como dependencia obligatoria de libobs.
 - No borrar, renombrar ni simplificar funcionalidades actuales de la aplicación.
 
+
+
+### E1 — Decisiones técnicas verificadas (2026-12-09)
+- El plugin será un módulo dinámico nativo de libobs, no un proceso externo: `MODULE` enlazado a `libobs`.
+- Punto de entrada obligatorio: `OBS_DECLARE_MODULE()` y `obs_module_load()`; el módulo registra el filtro con `obs_register_source()`.
+- El filtro se representa como `obs_source_info` con `type = OBS_SOURCE_TYPE_FILTER` y `output_flags = OBS_SOURCE_VIDEO`; los callbacks de creación, actualización, destrucción y render se mantienen dentro del ciclo de vida de libobs.
+- El procesamiento de imagen debe usar el pipeline gráfico de OBS desde `video_render` (contexto gráfico activo) y el patrón `obs_source_process_filter_begin/end`; no se hará readback CPU/GPU por frame como camino por defecto.
+- El SDK del plugin se debe fijar a una versión concreta de OBS/libobs para evitar asumir compatibilidad ABI entre versiones. El build aislado no prueba carga real: sigue siendo obligatorio el smoke test en OBS Windows x64.
+- Referencias oficiales consultadas: https://docs.obsproject.com/plugins ; https://docs.obsproject.com/reference-sources ; https://docs.obsproject.com/graphics .
