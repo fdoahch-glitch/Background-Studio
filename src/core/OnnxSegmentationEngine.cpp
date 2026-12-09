@@ -214,6 +214,9 @@ public:
 
             const auto *values = outputs.front().GetTensorData<float>();
             const float threshold = std::clamp(options.threshold, 0.0F, 1.0F);
+            const float edgeSoftness = std::clamp(options.edgeSoftness, 0.0F, 1.0F);
+            const float lowerEdge = std::max(0.0F, threshold - edgeSoftness * 0.5F);
+            const float upperEdge = std::min(1.0F, threshold + edgeSoftness * 0.5F);
             const auto outputPlane = static_cast<std::size_t>(outHeight) *
                                      static_cast<std::size_t>(outWidth);
             for (std::uint32_t y = 0; y < mask.height; ++y) {
@@ -261,7 +264,18 @@ public:
                                 ? static_cast<float>(1.0 - background / sum) : 0.0F;
                         }
                     }
-                    destination[x] = probability >= threshold ? 255 : 0;
+                    float alpha = 0.0F;
+                    if (edgeSoftness <= 0.0001F) {
+                        alpha = probability >= threshold ? 1.0F : 0.0F;
+                    } else if (probability >= upperEdge) {
+                        alpha = 1.0F;
+                    } else if (probability > lowerEdge) {
+                        const float t = (probability - lowerEdge) /
+                                        std::max(upperEdge - lowerEdge, 0.0001F);
+                        alpha = t * t * (3.0F - 2.0F * t);
+                    }
+                    destination[x] = static_cast<std::uint8_t>(
+                        std::clamp(std::lround(alpha * 255.0F), 0L, 255L));
                 }
             }
             error.clear();
