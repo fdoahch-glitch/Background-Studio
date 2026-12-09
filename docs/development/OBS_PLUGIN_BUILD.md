@@ -47,7 +47,7 @@ cmake --install build-obs --config Release
 
 The module is installed under `bin/64bit` and its locale under `data/locale`.
 
-## Shared ONNX provider (required for segmentation)
+## ONNX Runtime and a compatible person model
 
 A build without ONNX Runtime still registers the OBS filter, but it deliberately passes frames through. To enable segmentation, obtain an ONNX Runtime SDK and configure both the plugin and shared provider:
 
@@ -59,18 +59,29 @@ cmake -S . -B build-obs \
   -DONNXRUNTIME_ROOT="/path/to/onnxruntime-sdk"
 ```
 
+A lightweight Apache-2.0 model that the adapter now supports is [MediaPipe Selfie Multiclass 256x256 converted to ONNX](https://huggingface.co/senty-au/selfie_multiclass_256x256-ONNX). Download its `onnx/model.onnx` file and select it in the filter's Model Path setting. The model expects RGB NHWC float input in [0,1] and returns six NHWC class logits; the adapter applies softmax and combines the five person classes (hair, skin, face, clothes, accessories) as the foreground matte.
+
+```bash
+curl -L --fail \
+  "https://huggingface.co/senty-au/selfie_multiclass_256x256-ONNX/resolve/main/onnx/model.onnx?download=true" \
+  -o selfie_multiclass_256x256.onnx
+echo "35ec1ecd9ee7f85073c99c00020b7f6751b69506eeacf683bc8665f6117f85b0  selfie_multiclass_256x256.onnx" | sha256sum --check
+```
+
+The ONNX engine supports RGB NCHW and NHWC 256×256 float inputs, and single-channel probability/logit masks or multi-class NCHW/NHWC float outputs. The CI also generates a tiny deterministic fixture model to test exact pixel output and downloads the real MediaPipe-derived model to smoke-test actual model loading and inference. The fixture is only an adapter test, not a person detector.
+
 The same Qt-free engine is linked into the desktop app and OBS module when both targets are enabled.
 
 ## Current OBS filter behavior and constraints
 
-With ONNX Runtime enabled and a compatible model loaded, the filter now runs the shared segmentation engine from OBS's asynchronous raw-video filter callback. It writes the predicted person mask into the frame's alpha channel. The camera therefore becomes transparent outside the mask, allowing the scene/source placed underneath it in OBS to act as the replacement background.
+With ONNX Runtime enabled and a compatible model loaded, the filter runs the shared segmentation engine from OBS's asynchronous raw-video filter callback. It writes the predicted person mask into the frame's alpha channel. The camera therefore becomes transparent outside the mask, allowing the scene/source placed underneath it in OBS to act as the replacement background.
 
 Current constraints are explicit:
 
 - The raw-frame path currently accepts packed `VIDEO_FORMAT_RGBA` and `VIDEO_FORMAT_BGRA` only. Other formats are passed through unchanged; configure the camera/source to output RGBA or BGRA where that option exists.
 - It is an alpha cutout, not yet an in-filter custom image/video background compositor. Put the desired background on a scene layer below the camera.
 - Inference currently runs synchronously for each eligible frame on the ONNX Runtime CPU provider at the engine's fixed 256×256 input size. No frame skipping, temporal mask smoothing, edge matting, or DirectML acceleration is implemented yet.
-- The ONNX engine currently assumes an RGB NCHW float input and a float mask output whose last two dimensions are height and width. Models with different tensor layouts, normalization, or output conventions need an adapter before use.
+- Input preprocessing stretches the source frame to a square 256×256 image. Aspect-preserving crop/letterbox and model-specific normalization profiles are not yet configurable.
 - The callback is for asynchronous video sources (typical webcam/capture sources). Synchronous sources do not use this raw async frame callback.
 
-A successful compile is not proof of correct visual output. Final acceptance still requires building the ONNX-enabled Windows x64 module against a compatible OBS SDK, loading it in OBS, and testing a live camera for transparency, latency, frame rate, and stability.
+A successful compile and model smoke test are not proof of good live-camera quality. Final acceptance still requires building the ONNX-enabled Windows x64 module against a compatible OBS SDK, loading it in OBS, and testing a live camera for transparency, latency, frame rate, and stability.
