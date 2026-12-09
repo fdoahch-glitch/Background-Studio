@@ -7,6 +7,7 @@
 #include <cmath>
 #include <filesystem>
 #include <limits>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,7 @@ constexpr std::uint64_t kMaxPixels = 16ULL * 1024ULL * 1024ULL;
 
 class OnnxSegmentationEngine final : public ISegmentationEngine {
     Ort::Env env_{ORT_LOGGING_LEVEL_WARNING, "AIBackgroundStudioCore"};
+    std::mutex mutex_;
     std::unique_ptr<Ort::Session> session_;
     std::string inputName_;
     std::string outputName_;
@@ -41,6 +43,7 @@ class OnnxSegmentationEngine final : public ISegmentationEngine {
 public:
     bool loadModel(std::string_view modelPath, std::string &error) override
     {
+        std::lock_guard<std::mutex> lock(mutex_);
         if (modelPath.empty()) {
             error = "The ONNX model path is empty.";
             return false;
@@ -81,6 +84,7 @@ public:
     bool segment(const ConstImageView &frame, const SegmentationOptions &options,
                  const MutableImageView &mask, std::string &error) override
     {
+        std::lock_guard<std::mutex> lock(mutex_);
         if (!session_) {
             error = "The ONNX model has not been loaded.";
             return false;
