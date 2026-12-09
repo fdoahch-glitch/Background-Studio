@@ -1,41 +1,68 @@
 cmake_minimum_required(VERSION 3.24)
 project(AIBackgroundStudio VERSION 0.3.0 DESCRIPTION "Open-source AI background and virtual camera studio" LANGUAGES CXX)
+
 include(CTest)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
-set(CMAKE_AUTOUIC ON)
-option(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME "Build the ONNX Runtime CPU segmentation provider" OFF)
+
+option(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME "Build the ONNX Runtime CPU segmentation provider for the desktop app" OFF)
 set(ONNXRUNTIME_ROOT "" CACHE PATH "ONNX Runtime SDK root directory")
 option(AI_BACKGROUND_STUDIO_BUILD_APP "Build the standalone Qt desktop application" ON)
 option(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN "Build the native OBS Studio filter module" OFF)
-set(OBS_PLUGIN_INSTALL_DIR "" CACHE PATH "Optional OBS plugin installation directory")
+set(OBS_PLUGIN_INSTALL_DIR "" CACHE PATH "OBS plugin bundle root, e.g. $ENV{APPDATA}/obs-studio/plugins/ai-background-studio")
 
 if(AI_BACKGROUND_STUDIO_BUILD_APP)
+    set(CMAKE_AUTOMOC ON)
+    set(CMAKE_AUTORCC ON)
+    set(CMAKE_AUTOUIC ON)
     find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick Multimedia)
-    qt_add_executable(ai-background-studio src/main.cpp src/FramePipeline.cpp src/FramePipeline.h src/SegmentationEngine.cpp src/SegmentationEngine.h src/SegmentationService.cpp src/SegmentationService.h src/BackgroundCompositor.cpp src/BackgroundCompositor.h src/BackgroundCompositorService.cpp src/BackgroundCompositorService.h src/CompositedPreview.cpp src/CompositedPreview.h)
+
+    qt_add_executable(ai-background-studio
+        src/main.cpp
+        src/FramePipeline.cpp src/FramePipeline.h
+        src/SegmentationEngine.cpp src/SegmentationEngine.h
+        src/SegmentationService.cpp src/SegmentationService.h
+        src/BackgroundCompositor.cpp src/BackgroundCompositor.h
+        src/BackgroundCompositorService.cpp src/BackgroundCompositorService.h
+        src/CompositedPreview.cpp src/CompositedPreview.h
+    )
     qt_policy(SET QTP0001 NEW)
-    qt_add_qml_module(ai-background-studio URI AIBackgroundStudio VERSION 1.0 QML_FILES app/qml/Main.qml)
-    target_link_libraries(ai-background-studio PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Multimedia)
+    qt_add_qml_module(ai-background-studio
+        URI AIBackgroundStudio
+        VERSION 1.0
+        QML_FILES app/qml/Main.qml
+    )
+    target_link_libraries(ai-background-studio PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Multimedia
+    )
+
     if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
-        find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h HINTS "${ONNXRUNTIME_ROOT}/include" "${ONNXRUNTIME_ROOT}/include/onnxruntime/core/session" REQUIRED)
-        find_library(ONNXRUNTIME_LIBRARY NAMES onnxruntime HINTS "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/lib64" REQUIRED)
+        find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h
+            HINTS "${ONNXRUNTIME_ROOT}/include"
+                  "${ONNXRUNTIME_ROOT}/include/onnxruntime/core/session"
+            REQUIRED
+        )
+        find_library(ONNXRUNTIME_LIBRARY NAMES onnxruntime
+            HINTS "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/lib64"
+            REQUIRED
+        )
         target_include_directories(ai-background-studio PRIVATE "${ONNXRUNTIME_INCLUDE_DIR}")
         target_link_libraries(ai-background-studio PRIVATE "${ONNXRUNTIME_LIBRARY}")
         target_compile_definitions(ai-background-studio PRIVATE AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME=1)
     endif()
+
     if(WIN32)
         set_target_properties(ai-background-studio PROPERTIES WIN32_EXECUTABLE TRUE)
     endif()
-    endif()
+
+    install(TARGETS ai-background-studio BUNDLE DESTINATION . RUNTIME DESTINATION bin)
+endif()
 
 if(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN)
     find_package(libobs CONFIG REQUIRED)
     add_library(ai-background-studio-obs MODULE
         src/obs/ObsModule.cpp
-        src/obs/locale/en-US.ini
     )
     set_target_properties(ai-background-studio-obs PROPERTIES
         PREFIX ""
@@ -47,6 +74,7 @@ if(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN)
         _CRT_SECURE_NO_WARNINGS
         NOMINMAX
     )
+
     if(TARGET OBS::libobs)
         target_link_libraries(ai-background-studio-obs PRIVATE OBS::libobs)
     elseif(TARGET libobs)
@@ -54,36 +82,45 @@ if(AI_BACKGROUND_STUDIO_BUILD_OBS_PLUGIN)
     else()
         message(FATAL_ERROR "libobs was found but exported neither OBS::libobs nor libobs target")
     endif()
+
     if(OBS_PLUGIN_INSTALL_DIR)
         install(TARGETS ai-background-studio-obs
             LIBRARY DESTINATION "${OBS_PLUGIN_INSTALL_DIR}/bin/64bit"
-            RUNTIME DESTINATION "${OBS_PLUGIN_INSTALL_DIR}/bin/64bit")
+            RUNTIME DESTINATION "${OBS_PLUGIN_INSTALL_DIR}/bin/64bit"
+        )
         install(FILES src/obs/locale/en-US.ini
-            DESTINATION "${OBS_PLUGIN_INSTALL_DIR}/data/locale")
+            DESTINATION "${OBS_PLUGIN_INSTALL_DIR}/data/locale"
+        )
     endif()
 endif()
 
 if(BUILD_TESTING)
     add_executable(core-frame-contract-tests tests/core_frame_contract_test.cpp)
-    target_include_directories(core-frame-contract-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
+    target_include_directories(core-frame-contract-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
     add_test(NAME core-frame-contract-tests COMMAND core-frame-contract-tests)
 
     if(AI_BACKGROUND_STUDIO_BUILD_APP)
         find_package(Qt6 6.6 REQUIRED COMPONENTS Test)
-        qt_add_executable(frame-pipeline-tests tests/frame_pipeline_test.cpp src/FramePipeline.cpp src/FramePipeline.h)
-        target_include_directories(frame-pipeline-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+        qt_add_executable(frame-pipeline-tests
+            tests/frame_pipeline_test.cpp src/FramePipeline.cpp src/FramePipeline.h
+        )
+        target_include_directories(frame-pipeline-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
         target_link_libraries(frame-pipeline-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Multimedia Qt6::Test)
         add_test(NAME frame-pipeline-tests COMMAND frame-pipeline-tests)
 
-        qt_add_executable(segmentation-engine-tests tests/segmentation_engine_test.cpp src/SegmentationEngine.cpp src/SegmentationEngine.h)
-        target_include_directories(segmentation-engine-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+        qt_add_executable(segmentation-engine-tests
+            tests/segmentation_engine_test.cpp src/SegmentationEngine.cpp src/SegmentationEngine.h
+        )
+        target_include_directories(segmentation-engine-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
         target_link_libraries(segmentation-engine-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
         add_test(NAME segmentation-engine-tests COMMAND segmentation-engine-tests)
 
-        qt_add_executable(background-compositor-tests tests/background_compositor_test.cpp src/BackgroundCompositor.cpp src/BackgroundCompositor.h)
-        target_include_directories(background-compositor-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+        qt_add_executable(background-compositor-tests
+            tests/background_compositor_test.cpp src/BackgroundCompositor.cpp src/BackgroundCompositor.h
+        )
+        target_include_directories(background-compositor-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
         target_link_libraries(background-compositor-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
         add_test(NAME background-compositor-tests COMMAND background-compositor-tests)
     endif()
 endif()
-install(TARGETS ai-background-studio BUNDLE DESTINATION . RUNTIME DESTINATION bin)
