@@ -281,7 +281,7 @@ ApplicationWindow {
                 Label { text: framePipeline.connected ? "Entrada de fotogramas conectada" : "Esperando entrada de vídeo"; color: framePipeline.connected ? "#8fd6b0" : "#e6c78c"; font.pixelSize: 11; wrapMode: Text.WordWrap }
                 Label {
                     Layout.fillWidth: true
-                    text: "El flujo de frames queda disponible para el motor de segmentación. El procesamiento IA se añadirá sobre esta entrada sin bloquear la captura."
+                    text: "El flujo de frames alimenta la cola limitada del motor IA; la captura continúa aunque la inferencia vaya más lenta."
                     color: window.mutedText; font.pixelSize: 10; wrapMode: Text.WordWrap
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: window.borderColor }
