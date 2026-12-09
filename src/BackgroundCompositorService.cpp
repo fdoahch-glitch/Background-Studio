@@ -32,14 +32,22 @@ void BackgroundCompositorService::submitMask(const QImage &mask)
 }
 bool BackgroundCompositorService::setBackgroundImage(const QString &path)
 {
-    QImage image(path);
-    if (image.isNull()) {
-        { std::lock_guard<std::mutex> lock(m_mutex); m_status = QStringLiteral("No se pudo abrir la imagen de fondo."); }
-        emit statusChanged(); return false;
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile() || !info.isReadable()) {
+        { std::lock_guard<std::mutex> lock(m_mutex); m_status = QStringLiteral("La ruta de la imagen no existe o no es legible."); }
+        emit statusChanged();
+        return false;
     }
-    { std::lock_guard<std::mutex> lock(m_mutex); m_backgroundImage = image; m_status = QStringLiteral("Imagen de fondo cargada."); }
-    emit statusChanged(); m_wake.notify_one(); return true;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pendingImagePath = path;
+        m_status = QStringLiteral("Cargando imagen de fondo...");
+    }
+    emit statusChanged();
+    m_wake.notify_one();
+    return true;
 }
+
 void BackgroundCompositorService::setMode(const QString &value)
 {
     BackgroundCompositor::Mode next = BackgroundCompositor::Mode::Transparent;
@@ -95,9 +103,23 @@ void BackgroundCompositorService::workerLoop()
         {
             std::unique_lock<std::mutex> lock(m_mutex);
             m_wake.wait(lock, [this] {
-                return m_stopping.load(std::memory_order_acquire) || (m_frame.has_value() && m_mask.has_value());
+                return m_stopping.load(std::memory_order_acquire) ||
+                       !m_pendingImagePath.isEmpty() || (m_frame.has_value() && m_mask.has_value());
             });
             if (m_stopping.load(std::memory_order_acquire)) break;
+            if (!m_pendingImagePath.isEmpty()) {
+                const QString path = m_pendingImagePath;
+                m_pendingImagePath.clear();
+                lock.unlock();
+                QImage loaded(path);
+                {
+                    std::lock_guard<std::mutex> imageLock(m_mutex);
+                    if (loaded.isNull()) m_status = QStringLiteral("No se pudo decodificar la imagen de fondo.");
+                    else { m_backgroundImage = loaded; m_status = QStringLiteral("Imagen de fondo cargada."); }
+                }
+                QMetaObject::invokeMethod(this, [this] { emit statusChanged(); }, Qt::QueuedConnection);
+                continue;
+            }
             frame = *m_frame; m_frame.reset();
             mask = *m_mask; m_mask.reset();
             settings = m_settings;
