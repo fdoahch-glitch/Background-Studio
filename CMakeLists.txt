@@ -118,6 +118,10 @@ endif()
 if(BUILD_TESTING)
     add_executable(core-frame-contract-tests tests/core_frame_contract_test.cpp)
     target_include_directories(core-frame-contract-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
+    target_compile_options(core-frame-contract-tests PRIVATE
+        "$<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>"
+        "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-UNDEBUG>"
+    )
     add_test(NAME core-frame-contract-tests COMMAND core-frame-contract-tests)
 
     if(AI_BACKGROUND_STUDIO_WITH_ONNXRUNTIME)
@@ -137,6 +141,10 @@ if(BUILD_TESTING)
             tests/onnx_segmentation_engine_test.cpp
         )
         target_link_libraries(onnx-segmentation-engine-tests PRIVATE aibg-segmentation-core)
+        target_compile_options(onnx-segmentation-engine-tests PRIVATE
+            "$<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>"
+            "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-UNDEBUG>"
+        )
         add_dependencies(onnx-segmentation-engine-tests aibg-test-model)
         add_test(NAME onnx-segmentation-engine-tests
             COMMAND onnx-segmentation-engine-tests "${AIBG_TEST_MODEL}")
