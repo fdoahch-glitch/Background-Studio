@@ -23,6 +23,6 @@ signals:void stateChanged();void statsChanged();void maskReady(const QImage&mask
 private:void workerLoop();
  std::unique_ptr<SegmentationEngine>m_engine;mutable std::mutex m_mutex,m_engineMutex;
  std::condition_variable m_wake;std::optional<QVideoFrame>m_pending;std::thread m_worker;
- std::atomic_bool m_stopping{false},m_enabled{false};std::atomic<quint64>m_processed{0},m_dropped{0};std::atomic<float>m_threshold{0.5f};
+ std::atomic_bool m_stopping{false},m_enabled{false},m_modelLoaded{false};std::atomic<quint64>m_processed{0},m_dropped{0};std::atomic<float>m_threshold{0.5f};
  QString m_status{"Carga un modelo ONNX para iniciar la segmentación."};
 };
