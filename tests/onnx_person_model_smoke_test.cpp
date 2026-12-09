@@ -1,18 +1,23 @@
 #include "OnnxSegmentationEngine.h"
 
 #include <algorithm>
-#include <array>
-#include <cassert>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
+    if (argc != 2) {
+        std::fprintf(stderr, "Expected one person ONNX model path; received %d arguments.\n", argc - 1);
+        return 2;
+    }
     auto engine = aibg::core::createOnnxSegmentationEngine();
     std::string error;
-    assert(engine && engine->loadModel(argv[1], error));
+    if (!engine || !engine->loadModel(argv[1], error)) {
+        std::fprintf(stderr, "Failed to load person model '%s': %s\n", argv[1], error.c_str());
+        return 1;
+    }
 
     constexpr std::uint32_t width = 256;
     constexpr std::uint32_t height = 256;
@@ -27,16 +32,15 @@ int main(int argc, char **argv)
             rgba[index + 3] = 255;
         }
     }
-
-    const aibg::core::ConstImageView input{
-        rgba.data(), width, height, width * 4U, aibg::core::PixelFormat::RGBA8
-    };
-    const aibg::core::MutableImageView output{
-        mask.data(), width, height, width, aibg::core::PixelFormat::Gray8
-    };
-    assert(engine->segment(input, aibg::core::SegmentationOptions{0.5F}, output, error));
-    assert(error.empty());
-    assert(std::all_of(mask.begin(), mask.end(),
-        [](std::uint8_t value) { return value == 0 || value == 255; }));
+    const aibg::core::ConstImageView input{rgba.data(), width, height, width * 4U, aibg::core::PixelFormat::RGBA8};
+    const aibg::core::MutableImageView output{mask.data(), width, height, width, aibg::core::PixelFormat::Gray8};
+    if (!engine->segment(input, aibg::core::SegmentationOptions{0.5F}, output, error)) {
+        std::fprintf(stderr, "Person model inference failed: %s\n", error.c_str());
+        return 1;
+    }
+    if (!std::all_of(mask.begin(), mask.end(), [](std::uint8_t value) { return value == 0 || value == 255; })) {
+        std::fprintf(stderr, "Person model returned mask values outside the binary range.\n");
+        return 1;
+    }
     return 0;
 }
