@@ -24,7 +24,7 @@ class OnnxSegmentationEngine final : public ISegmentationEngine {
     static bool readRgb(const ConstImageView &image, std::uint32_t x,
                         std::uint32_t y, float *r, float *g, float *b)
     {
-        if (!image.valid() || !r || !g || !b)
+        if (!r || !g || !b)
             return false;
         const auto *pixel = image.data + static_cast<std::size_t>(y) * image.rowStrideBytes
                           + static_cast<std::size_t>(x) * bytesPerPixel(image.format);
