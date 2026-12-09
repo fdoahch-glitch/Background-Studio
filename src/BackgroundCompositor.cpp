@@ -115,6 +115,11 @@ QImage BackgroundCompositor::compose(const QImage &foreground, const QImage &mas
         return {};
     }
     const QSize size = foreground.size();
+    if (size.width() > 4096 || size.height() > 4096 ||
+        qint64(size.width()) * qint64(size.height()) > 16777216) {
+        if (error) *error = QStringLiteral("El fotograma supera el límite seguro de 16 megapíxeles.");
+        return {};
+    }
     QImage alpha = normalizedMask(mask, size);
     if (alpha.isNull()) {
         if (error) *error = QStringLiteral("No se pudo normalizar la máscara.");
